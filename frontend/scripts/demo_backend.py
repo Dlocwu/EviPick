@@ -1,0 +1,37 @@
+"""Isolated local fixture server: no dotenv, LLM, real commerce or user databases."""
+import json
+import signal
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from evipick_agent.agent import EviPickAgent
+from evipick_agent.conversation import ConversationManager
+from evipick_agent.price_history import PriceHistoryStore
+from evipick_agent.server import create_server
+from evipick_agent.tools import build_mock_registry
+
+
+def stop(_signum, _frame):
+    # The parent also forwards SIGTERM after a terminal interrupt.
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    raise KeyboardInterrupt
+
+
+signal.signal(signal.SIGTERM, stop)
+
+with tempfile.TemporaryDirectory(prefix="evipick-frontend-demo-") as temp:
+    db = str(Path(temp) / "prices.sqlite3")
+    agent = EviPickAgent(build_mock_registry(monitor_db_path=db), data_source="mock_jd")
+    agent.price_history_store = PriceHistoryStore(db)
+    server = create_server(ConversationManager(agent), port=0)
+    print(json.dumps({"port": server.server_address[1]}), flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()

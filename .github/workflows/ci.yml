@@ -1,0 +1,47 @@
+name: Test and evaluate
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: python -m pip install -e .
+      - run: npm ci --prefix frontend
+      - run: python -m unittest discover -s tests -p 'test_*.py'
+      - run: npm --prefix frontend test
+      - run: npm --prefix frontend run build
+      - run: python scripts/evaluate.py --output evaluation-report.json
+      - name: Mock proxy integration
+        run: |
+          node frontend/scripts/dev-demo.mjs > /tmp/evipick-demo.log 2>&1 &
+          demo_pid=$!
+          trap 'kill "$demo_pid" 2>/dev/null || true' EXIT
+          node --input-type=module <<'JS'
+          let ready = false;
+          for (let attempt = 0; attempt < 50; attempt++) {
+            try {
+              const response = await fetch('http://127.0.0.1:5173/api/health');
+              if (response.ok) { ready = true; break; }
+            } catch {}
+            await new Promise(resolve => setTimeout(resolve, 200));
+          }
+          if (!ready) throw new Error('Mock fixture did not start');
+          JS
+          npm --prefix frontend run test:integration
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shopping-evaluation
+          path: evaluation-report.json

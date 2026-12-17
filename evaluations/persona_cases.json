@@ -1,0 +1,136 @@
+[
+  {
+    "id": "persona-first-request-cards",
+    "kind": "persona",
+    "messages": [
+      "预算4000买手机，拍照好一点"
+    ],
+    "expect": {
+      "stage": "awaiting_persona_selection",
+      "agent_calls": 0,
+      "answer_contains": [
+        "5 位带货博主",
+        "大米"
+      ],
+      "metrics_counts": {
+        "persona_cards_shown": 1
+      }
+    }
+  },
+  {
+    "id": "persona-cold-start-then-tags",
+    "kind": "persona",
+    "messages": [
+      "帮我看看买什么",
+      "划算，3-5千"
+    ],
+    "expect": {
+      "stage": "awaiting_persona_selection",
+      "agent_calls": 0,
+      "answer_contains": [
+        "5 位带货博主"
+      ],
+      "metrics_counts": {
+        "persona_cards_shown": 1
+      }
+    }
+  },
+  {
+    "id": "persona-select-ranks-top3",
+    "kind": "persona",
+    "messages": [
+      "预算4000买手机，拍照好一点",
+      "大米"
+    ],
+    "trust_score": 4.5,
+    "expect": {
+      "agent_calls": 1,
+      "persona_id": "dami",
+      "max_recommendations": 3,
+      "answer_contains": [
+        "按自己的偏好",
+        "大米"
+      ],
+      "metrics_counts": {
+        "persona_cards_shown": 1,
+        "persona_selected": 1,
+        "persona_recommendation_completed": 1
+      }
+    }
+  },
+  {
+    "id": "persona-switch-by-name-reuses-need",
+    "kind": "persona",
+    "messages": [
+      "预算4000买手机，拍照好一点",
+      "大米",
+      "极客"
+    ],
+    "expect": {
+      "agent_calls": 2,
+      "persona_id": "jike",
+      "last_agent_message": "预算4000买手机，拍照好一点",
+      "answer_contains": [
+        "极客"
+      ],
+      "metrics_counts": {
+        "persona_selected": 1,
+        "persona_switched": 1,
+        "persona_recommendation_completed": 2
+      }
+    }
+  },
+  {
+    "id": "persona-switch-phrase-represents",
+    "kind": "persona",
+    "messages": [
+      "预算4000买手机，拍照好一点",
+      "大米",
+      "换个博主"
+    ],
+    "expect": {
+      "agent_calls": 1,
+      "stage": "awaiting_persona_selection",
+      "answer_contains": [
+        "5 位带货博主"
+      ],
+      "metrics_counts": {
+        "persona_cards_shown": 2
+      }
+    }
+  },
+  {
+    "id": "persona-auto-pick",
+    "kind": "persona",
+    "messages": [
+      "拍照好一点",
+      "你帮我选"
+    ],
+    "expect": {
+      "agent_calls": 1,
+      "has_persona": true,
+      "metrics_counts": {
+        "persona_selected": 1,
+        "persona_recommendation_completed": 1
+      }
+    }
+  },
+  {
+    "id": "persona-llm-answer-kept",
+    "kind": "persona",
+    "answer_source": "llm",
+    "messages": [
+      "预算4000买手机，拍照好一点",
+      "大米"
+    ],
+    "expect": {
+      "agent_calls": 1,
+      "persona_id": "dami",
+      "answer_equals": "原回答",
+      "metrics_counts": {
+        "persona_selected": 1,
+        "persona_recommendation_completed": 1
+      }
+    }
+  }
+]

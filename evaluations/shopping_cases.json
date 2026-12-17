@@ -1,0 +1,227 @@
+[
+  {
+    "id": "laptop-vs-accessory",
+    "kind": "relevance",
+    "query": "轻薄笔记本",
+    "items": [
+      {
+        "sku_id": "pc",
+        "title": "ThinkPad laptop"
+      },
+      {
+        "sku_id": "case",
+        "title": "Case for ThinkPad laptop"
+      },
+      {
+        "sku_id": "phone",
+        "title": "iPhone smartphone"
+      }
+    ],
+    "expected_ids": [
+      "pc"
+    ]
+  },
+  {
+    "id": "phone-vs-case",
+    "kind": "relevance",
+    "query": "手机",
+    "items": [
+      {
+        "sku_id": "phone",
+        "title": "Apple iPhone 16 smartphone"
+      },
+      {
+        "sku_id": "case",
+        "title": "iPhone 16 case"
+      },
+      {
+        "sku_id": "box",
+        "title": "iPhone 16 box only"
+      }
+    ],
+    "expected_ids": [
+      "phone"
+    ]
+  },
+  {
+    "id": "tablet-vs-cover",
+    "kind": "relevance",
+    "query": "平板",
+    "items": [
+      {
+        "sku_id": "tablet",
+        "title": "Apple iPad tablet"
+      },
+      {
+        "sku_id": "cover",
+        "title": "iPad tablet cover"
+      }
+    ],
+    "expected_ids": [
+      "tablet"
+    ]
+  },
+  {
+    "id": "headphones-vs-parts",
+    "kind": "relevance",
+    "query": "耳机",
+    "items": [
+      {
+        "sku_id": "headphones",
+        "title": "Sony wireless headphones"
+      },
+      {
+        "sku_id": "pads",
+        "title": "Replacement earpads for Sony headphones"
+      }
+    ],
+    "expected_ids": [
+      "headphones"
+    ]
+  },
+  {
+    "id": "camera-vs-packaging",
+    "kind": "relevance",
+    "query": "相机",
+    "items": [
+      {
+        "sku_id": "camera",
+        "title": "Canon mirrorless camera"
+      },
+      {
+        "sku_id": "box",
+        "title": "Canon camera empty box"
+      }
+    ],
+    "expected_ids": [
+      "camera"
+    ]
+  },
+  {
+    "id": "explicit-accessory-query",
+    "kind": "relevance",
+    "query": "iPhone手机保护壳",
+    "items": [
+      {
+        "sku_id": "case",
+        "title": "iPhone case"
+      }
+    ],
+    "expected_ids": [
+      "case"
+    ]
+  },
+  {
+    "id": "price-valid",
+    "kind": "verification",
+    "answer": "Product A: USD 100.00; Product B: USD 200.00",
+    "accept": true
+  },
+  {
+    "id": "price-invented",
+    "kind": "verification",
+    "answer": "Product A: USD 999.00",
+    "accept": false
+  },
+  {
+    "id": "price-swapped",
+    "kind": "verification",
+    "answer": "Product A: USD 200.00; Product B: USD 100.00",
+    "accept": false
+  },
+  {
+    "id": "suffix-chinese-currency",
+    "kind": "verification",
+    "answer": "Product A: 999美元",
+    "accept": false
+  },
+  {
+    "id": "suffix-iso-currency",
+    "kind": "verification",
+    "answer": "Product A: 999 USD",
+    "accept": false
+  },
+  {
+    "id": "wrong-currency",
+    "kind": "verification",
+    "answer": "Product A: EUR 100.00",
+    "accept": false
+  },
+  {
+    "id": "untraceable-source",
+    "kind": "verification",
+    "answer": "来源 https://www.ebay.com/itm/invented",
+    "accept": false
+  },
+  {
+    "id": "unsupported-ranking",
+    "kind": "verification",
+    "answer": "Product A 销量第一",
+    "accept": false
+  },
+  {
+    "id": "social-no-tools",
+    "kind": "conversation",
+    "messages": [
+      "你好"
+    ],
+    "tools": false
+  },
+  {
+    "id": "headphone-budget",
+    "kind": "conversation",
+    "messages": [
+      "预算1000，推荐降噪蓝牙耳机"
+    ],
+    "tools": true,
+    "budget": 100000,
+    "category_contains": "耳机"
+  },
+  {
+    "id": "keyboard-budget",
+    "kind": "conversation",
+    "messages": [
+      "预算800，推荐机械键盘"
+    ],
+    "tools": true,
+    "budget": 80000,
+    "category_contains": "键盘"
+  },
+  {
+    "id": "candidate-reference",
+    "kind": "conversation",
+    "messages": [
+      "预算1000，推荐降噪蓝牙耳机",
+      "第一个现在能买吗？"
+    ],
+    "tools": true,
+    "category_contains": "耳机"
+  },
+  {
+    "id": "product-switch",
+    "kind": "conversation",
+    "messages": [
+      "预算1000，推荐降噪蓝牙耳机",
+      "改买预算800的机械键盘"
+    ],
+    "tools": true,
+    "budget": 80000,
+    "category_contains": "键盘"
+  },
+  {
+    "id": "budget-update",
+    "kind": "conversation",
+    "messages": [
+      "预算1000，推荐降噪蓝牙耳机",
+      "预算改成500元"
+    ],
+    "tools": true,
+    "budget": 50000,
+    "category_contains": "耳机"
+  },
+  {
+    "id": "source-failure",
+    "kind": "failure",
+    "message": "预算1000，推荐降噪蓝牙耳机"
+  }
+]

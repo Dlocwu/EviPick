@@ -1,0 +1,16 @@
+{
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "dev:demo": "npm --prefix frontend run dev:demo",
+    "build": "npm --prefix frontend run build",
+    "test": "npm run test:backend && npm run test:frontend",
+    "test:backend": "python3 -m unittest discover -s tests -p 'test_*.py'",
+    "test:frontend": "npm --prefix frontend test",
+    "preview": "npm --prefix frontend run preview",
+    "test:eval": "python3 scripts/evaluate.py"
+  },
+  "devDependencies": {
+    "@playwright/cli": "^0.1.20"
+  }
+}
