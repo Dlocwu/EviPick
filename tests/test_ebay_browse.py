@@ -98,7 +98,7 @@ class EbayBrowseConfigTests(unittest.TestCase):
 
     def test_verifier_checks_currency_as_well_as_amount(self):
         evidence = EvidenceStore()
-        evidence.add("search", "jd_search", {
+        evidence.add("search", "commerce_search", {
             "currency": "USD",
             "items": [{"current_price_cents": 7999, "currency": "USD"}],
         })
@@ -326,8 +326,8 @@ class EbayBrowseClientTests(unittest.IsolatedAsyncioTestCase):
             first.response.trace["llm"]["platform_selection"],
             "runtime_default",
         )
-        self.assertIn("当前京东商品源没有启动", first.response.answer)
-        self.assertIn("默认使用eBay（EBAY_US）", first.response.answer)
+        self.assertIn("当前商品源已启用", first.response.answer)
+        self.assertIn("eBay（EBAY_US）", first.response.answer)
         self.assertIn("预算大概是多少", first.response.answer)
         self.assertEqual(first.response.trace["tools"], [])
         self.assertEqual(self.transport.calls, [])
@@ -343,7 +343,7 @@ class EbayBrowseClientTests(unittest.IsolatedAsyncioTestCase):
                 data_source="ebay_browse_api",
             )
         )
-        first = await manager.chat("我想买抽纸，京东")
+        first = await manager.chat("比较知乎和 eBay 的抽纸")
         declined = await manager.chat("不可以，先不查", first.session_id)
 
         self.assertEqual(declined.response.trace["workflow_stage"], "platform_declined")
@@ -357,7 +357,7 @@ class EbayBrowseClientTests(unittest.IsolatedAsyncioTestCase):
                 data_source="ebay_browse_api",
             )
         )
-        first = await manager.chat("你好，我想买抽纸，京东")
+        first = await manager.chat("你好，我想买抽纸，比较知乎和 eBay")
         options = await manager.chat("你还可以查询哪里的", first.session_id)
 
         self.assertEqual(
@@ -390,7 +390,7 @@ class EbayBrowseClientTests(unittest.IsolatedAsyncioTestCase):
                 data_source="ebay_browse_api",
             )
         )
-        unavailable = await manager.chat("你好，我想买充电器，京东")
+        unavailable = await manager.chat("你好，我想买充电器，比较知乎和 eBay")
 
         self.assertEqual(
             unavailable.response.trace["workflow_stage"],
@@ -446,10 +446,10 @@ class EbayBrowseClientTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertIsNone(enrichment.goal.platform)
 
-    async def test_platform_policy_prevents_using_ebay_for_explicit_jd_request(self):
+    async def test_platform_policy_prevents_cross_platform_search(self):
         registry = build_ebay_registry(self.config, transport=self.transport)
         result = await EviPickAgent(registry, data_source="ebay_browse_api").run(
-            "去京东查一下耳机多少钱"
+            "比较知乎和 eBay 查一下耳机多少钱"
         )
         self.assertTrue(result.verified)
         self.assertEqual(result.trace["route"], "platform_policy")

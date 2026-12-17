@@ -9,7 +9,7 @@ from evipick_agent.executor import PlanExecutor
 from evipick_agent.models import Goal, Intent, Plan, PlanStep, Ref
 from evipick_agent.registry import ToolRegistry, ToolSpec
 from evipick_agent.relevance import filter_search_result
-from evipick_agent.tools.mock_jd import MockCommerceAdapter, build_mock_registry
+from evipick_agent.tools.mock_commerce import MockCommerceAdapter, build_mock_registry
 
 
 class RelevanceTests(unittest.TestCase):
@@ -106,9 +106,9 @@ class RelevanceFlowTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_laptop_multiturn_recommendations_match_answer_and_budget(self):
         with tempfile.TemporaryDirectory() as directory:
-            manager = ConversationManager(EviPickAgent(build_mock_registry(monitor_db_path=str(Path(directory) / "prices.sqlite3")), data_source="mock_jd"))
+            manager = ConversationManager(EviPickAgent(build_mock_registry(monitor_db_path=str(Path(directory) / "prices.sqlite3")), data_source="mock_ebay"))
             first = await manager.chat("帮我选一台轻薄本")
-            second = await manager.chat("预算6000元，办公，不用小红书，直接推荐", first.session_id)
+            second = await manager.chat("预算6000元，办公，不用知乎，直接推荐", first.session_id)
             candidates = second.response.trace["recommendations"]
             self.assertEqual(len(candidates), 2)
             for item in candidates:
@@ -120,10 +120,10 @@ class RelevanceFlowTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("iPhone", second.response.answer)
 
     async def test_product_switch_and_empty_search_clear_previous_candidates(self):
-        manager = ConversationManager(EviPickAgent(build_mock_registry(), data_source="mock_jd"))
+        manager = ConversationManager(EviPickAgent(build_mock_registry(), data_source="mock_ebay"))
         first = await manager.chat("预算1000元，推荐蓝牙耳机")
         self.assertTrue(manager.get_session(first.session_id).last_recommendations)
-        second = await manager.chat("我想买轻薄本，预算100元，不用小红书，直接查", first.session_id)
+        second = await manager.chat("我想买轻薄本，预算100元，不用知乎，直接查", first.session_id)
         self.assertEqual(second.response.trace["recommendations"], [])
         self.assertEqual(manager.get_session(first.session_id).last_recommendations, [])
 

@@ -86,7 +86,7 @@ class PriceMonitorStoreTests(unittest.IsolatedAsyncioTestCase):
     async def test_agent_creates_monitor_and_missing_target_is_clarified(self):
         agent = EviPickAgent(
             build_mock_registry(monitor_db_path=self.db_path),
-            data_source="mock_jd",
+            data_source="mock_ebay",
         )
         result = await agent.run("机械键盘降到600元提醒我")
         self.assertTrue(result.verified, result.issues)

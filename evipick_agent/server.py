@@ -379,7 +379,7 @@ def main() -> None:
         action="store_true",
         help="use local Mock data instead of the configured commerce source",
     )
-    parser.add_argument("--source", "--jd-source", dest="jd_source", choices=["ebay", "hybrid", "browser"], help="override EVIPICK_COMMERCE_SOURCE")
+    parser.add_argument("--source", dest="commerce_source", choices=["ebay", "mock"], help="override EVIPICK_COMMERCE_SOURCE")
     llm_group = parser.add_mutually_exclusive_group()
     llm_group.add_argument("--llm", dest="use_llm", action="store_true", help="enable LLM reasoning (default; retained for compatibility)")
     llm_group.add_argument("--no-llm", dest="use_llm", action="store_false", help="disable LLM reasoning")
@@ -391,7 +391,7 @@ def main() -> None:
     agent = build_runtime_agent(
         use_llm=use_llm,
         use_mock=args.mock,
-        jd_source=args.jd_source,
+        commerce_source=args.commerce_source,
     )
     mysql_url = os.environ.get("EVIPICK_MYSQL_URL", "").strip()
     repository = MySQLSessionRepository(mysql_url) if mysql_url else None

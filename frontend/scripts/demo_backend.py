@@ -25,7 +25,7 @@ signal.signal(signal.SIGTERM, stop)
 
 with tempfile.TemporaryDirectory(prefix="evipick-frontend-demo-") as temp:
     db = str(Path(temp) / "prices.sqlite3")
-    agent = EviPickAgent(build_mock_registry(monitor_db_path=db), data_source="mock_jd")
+    agent = EviPickAgent(build_mock_registry(monitor_db_path=db), data_source="mock_ebay")
     agent.price_history_store = PriceHistoryStore(db)
     server = create_server(ConversationManager(agent), port=0)
     print(json.dumps({"port": server.server_address[1]}), flush=True)

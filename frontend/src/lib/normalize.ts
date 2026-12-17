@@ -21,9 +21,8 @@ export function safeUrl(value: unknown): string | undefined {
     return value;
   } catch { return undefined; }
 }
-const phases: Phase[] = ['idle', 'awaiting_clarification', 'awaiting_xhs_consent',
-  'awaiting_xhs_login_consent', 'awaiting_platform_confirmation',
-  'awaiting_commerce_confirmation', 'awaiting_jd_access_consent'];
+const phases: Phase[] = ['idle', 'awaiting_clarification', 'awaiting_zhihu_consent',
+  'awaiting_platform_confirmation', 'awaiting_commerce_confirmation'];
 export function phase(value: unknown): Phase {
   return phases.includes(value as Phase) ? value as Phase : 'idle';
 }
@@ -64,14 +63,14 @@ export function parseReply(raw: unknown): Reply {
   const evidenceTools = Object.values(record(record(trace.evidence).tools)).filter((value): value is string => typeof value === 'string');
   let nextPhase = phase(trace.workflow_stage);
   if (nextPhase === 'idle') {
-    if (['xhs_consent_required', 'shopping_profile_and_xhs_consent'].includes(String(llm.clarification))) nextPhase = 'awaiting_xhs_consent';
+    if (['zhihu_consent_required', 'shopping_profile_and_zhihu_consent'].includes(String(llm.clarification))) nextPhase = 'awaiting_zhihu_consent';
     else if (['shopping_details_required', 'shopping_budget_required', 'shopping_preference_required', 'planner_clarification', 'result_review'].includes(String(llm.clarification))) nextPhase = 'awaiting_clarification';
   }
   return { sessionId: data.session_id, turnId: Number(data.turn_id), answer: data.answer,
     verified: data.verified === true, phase: nextPhase, candidates: candidates(trace.recommendations),
-    models: models(trace.xhs_models), platform: string(goal.platform), features: strings(goal.features),
+    models: models(trace.zhihu_models), platform: string(goal.platform), features: strings(goal.features),
     issues: Array.isArray(data.issues) ? data.issues.map(issue => string(record(issue).code)).filter((item): item is string => !!item) : [],
-    sources: evidenceTools.filter(tool => tool.startsWith('commerce_') || tool.startsWith('xhs_')),
+    sources: evidenceTools.filter(tool => tool.startsWith('commerce_') || tool.startsWith('zhihu_')),
     errors: Object.keys(record(trace.execution_errors)), proposedPlatform: string(trace.proposed_platform) };
 }
 export function parseSnapshot(raw: unknown): Snapshot {
@@ -79,7 +78,7 @@ export function parseSnapshot(raw: unknown): Snapshot {
   if (typeof data.session_id !== 'string' || !/^[a-f0-9]{32}$/i.test(data.session_id) || !Array.isArray(data.turns)) throw new Error('INVALID_RESPONSE');
   const context = record(data.context);
   return { sessionId: data.session_id, phase: phase(context.phase),
-    candidates: candidates(context.last_recommendations), models: models(context.xhs_models),
+    candidates: candidates(context.last_recommendations), models: models(context.zhihu_models),
     platform: string(context.platform), proposedPlatform: string(context.proposed_platform),
     turns: data.turns.map(raw => {
       const turn = record(raw);
@@ -94,17 +93,14 @@ export function money(value?: number, currency?: string): string {
   catch { return `${currency} ${(value / 100).toFixed(2)}`; }
 }
 export function sourceLabel(source?: string): string {
+  if (source === 'mock_ebay' || source === 'mock' || source === 'demo') return '示例数据';
   if (source === 'ebay_browse_api' || source === 'ebay') return 'eBay';
-  if (source === 'mock_jd' || source === 'demo') return '示例数据';
-  if (source?.includes('jd') || source === 'browser' || source === 'hybrid') return '京东 · 实验来源';
-  if (source === 'xhs') return '小红书';
+  if (source === 'zhihu') return '知乎';
   return source ? '当前商品源' : '待确认来源';
 }
 export function priceLabel(candidate: Candidate): string {
-  if (candidate.source === 'mock_jd' || candidate.source === 'mock' || candidate.source === 'demo') return '示例价格';
-  if (candidate.source?.includes('ant_planet') || candidate.priceScope?.includes('reference')) return '参考价';
+  if (candidate.source === 'mock_ebay' || candidate.source === 'mock' || candidate.source === 'demo') return '示例价格';
   if (candidate.source?.includes('ebay') || candidate.priceScope?.includes('listing_price')) return '刊登价';
-  if (candidate.priceScope?.includes('search_page')) return '搜索页展示价';
   return '当前报价';
 }
 export function shippingText(candidate: Candidate): string {

@@ -18,7 +18,7 @@ class PlannerTests(unittest.TestCase):
 
     def test_hardcoded_sku_is_rejected(self):
         goal = Goal("推荐机械键盘", Intent.PRODUCT_RECOMMEND)
-        plan = Plan([PlanStep("prices", "jd_price_info", {"sku_ids": ["made-up"]}, [], "价格？")])
+        plan = Plan([PlanStep("prices", "commerce_offer_details", {"sku_ids": ["made-up"]}, [], "价格？")])
         codes = [item.code for item in validate_plan(plan, self.registry, goal)]
         self.assertIn("HARDCODED_SKU_ID", codes)
 
@@ -52,7 +52,7 @@ class FakePlanningProvider:
         return self.responses.pop(0)
 
 
-def plan_response(tool="jd_search", keyword="机械键盘"):
+def plan_response(tool="commerce_search", keyword="机械键盘"):
     return {
         "steps": [
             {
@@ -73,7 +73,7 @@ def plan_response(tool="jd_search", keyword="机械键盘"):
             },
             {
                 "step_id": "prices",
-                "tool": "jd_price_info",
+                "tool": "commerce_offer_details",
                 "args_json": json.dumps(
                     {
                         "sku_ids": {
@@ -99,7 +99,7 @@ class LLMPlannerTests(unittest.IsolatedAsyncioTestCase):
             keyword="机械键盘",
             budget_max_cents=150000,
         )
-        self.allowed = ["jd_search", "jd_price_info", "jd_selected_goods"]
+        self.allowed = ["commerce_search", "commerce_offer_details"]
 
     async def test_llm_generates_valid_dag_and_decodes_refs(self):
         provider = FakePlanningProvider([plan_response()])
@@ -154,7 +154,7 @@ class LLMPlannerTests(unittest.IsolatedAsyncioTestCase):
         previous = [
             {
                 "step_id": "search",
-                "tool": "jd_search",
+                "tool": "commerce_search",
                 "args": {
                     "keyword": "机械键盘",
                     "sort_by": "comment_score",
@@ -164,7 +164,7 @@ class LLMPlannerTests(unittest.IsolatedAsyncioTestCase):
             },
             {
                 "step_id": "prices",
-                "tool": "jd_price_info",
+                "tool": "commerce_offer_details",
                 "args": {
                     "sku_ids": {
                         "$ref": {"step_id": "search", "path": "items.*.sku_id"}
@@ -187,18 +187,18 @@ class LLMPlannerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(outcome.plan.steps[0].args["keyword"], "静音机械键盘")
         self.assertIn("NO_PROGRESS_REPLAN", provider.messages[1][1].content)
 
-    async def test_xhs_extract_must_reference_search_items(self):
-        from evipick_agent.tools import register_xhs_tools
+    async def test_zhihu_extract_must_reference_search_items(self):
+        from evipick_agent.tools import register_zhihu_tools
 
-        class FakeXHS:
+        class FakeZhihu:
             async def search_feeds(
                 self, keyword, max_notes=12, _idempotency_key=""
             ):
                 return {"items": []}
 
-        register_xhs_tools(self.registry, FakeXHS())
+        register_zhihu_tools(self.registry, FakeZhihu())
         goal = Goal(
-            "预算10000元，请去小红书搜索游戏本",
+            "预算10000元，请去知乎搜索游戏本",
             Intent.PRODUCT_RECOMMEND,
             category="电脑",
             keyword="游戏本",
@@ -209,28 +209,28 @@ class LLMPlannerTests(unittest.IsolatedAsyncioTestCase):
             "clarification_question": None,
             "steps": [
                 {
-                    "step_id": "xhs_search",
-                    "tool": "xhs_search_feeds",
+                    "step_id": "zhihu_search",
+                    "tool": "zhihu_search_feeds",
                     "args_json": json.dumps({"keyword": "万元游戏本", "max_notes": 12}),
                     "depends_on": [],
-                    "sub_question": "搜索公开笔记",
+                    "sub_question": "搜索公开问答",
                     "critical": True,
                 },
                 {
-                    "step_id": "xhs_models",
-                    "tool": "xhs_model_extract",
+                    "step_id": "zhihu_models",
+                    "tool": "zhihu_model_extract",
                     "args_json": json.dumps(
                         {
                             "notes": {
                                 "$ref": {
-                                    "step_id": "xhs_search",
+                                    "step_id": "zhihu_search",
                                     "path": "feeds",
                                 }
                             },
                             "top_k": 10,
                         }
                     ),
-                    "depends_on": ["xhs_search"],
+                    "depends_on": ["zhihu_search"],
                     "sub_question": "提取型号",
                     "critical": True,
                 },
@@ -241,7 +241,7 @@ class LLMPlannerTests(unittest.IsolatedAsyncioTestCase):
         valid["steps"][1]["args_json"] = json.dumps(
             {
                 "notes": {
-                    "$ref": {"step_id": "xhs_search", "path": "items"}
+                    "$ref": {"step_id": "zhihu_search", "path": "items"}
                 },
                 "top_k": 10,
             }
@@ -251,14 +251,14 @@ class LLMPlannerTests(unittest.IsolatedAsyncioTestCase):
         outcome = await LLMPlanner(provider).create(
             goal,
             self.registry,
-            ["xhs_search_feeds", "xhs_model_extract"],
-            xhs_consent=True,
+            ["zhihu_search_feeds", "zhihu_model_extract"],
+            zhihu_consent=True,
         )
 
         self.assertEqual(outcome.source, "llm")
         self.assertEqual(outcome.attempts, 2)
-        self.assertEqual(outcome.plan.steps[1].args["notes"], Ref("xhs_search", "items"))
-        self.assertIn("INVALID_XHS_NOTES_SOURCE", provider.messages[1][1].content)
+        self.assertEqual(outcome.plan.steps[1].args["notes"], Ref("zhihu_search", "items"))
+        self.assertIn("INVALID_ZHIHU_NOTES_SOURCE", provider.messages[1][1].content)
 
 
 if __name__ == "__main__":

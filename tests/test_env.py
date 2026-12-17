@@ -10,12 +10,12 @@ class DotenvTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / ".env"
             path.write_text(
-                "HAOJINGKE_API_KEY=\nHAOJINGKE_API_KEY=configured-key\n",
+                "EVIPICK_COMMERCE_SOURCE=\nEVIPICK_COMMERCE_SOURCE=ebay\n",
                 encoding="utf-8",
             )
             environ = {}
             self.assertTrue(load_dotenv(path, environ))
-            self.assertEqual(environ["HAOJINGKE_API_KEY"], "configured-key")
+            self.assertEqual(environ["EVIPICK_COMMERCE_SOURCE"], "ebay")
 
     def test_loads_values_and_preserves_existing_environment(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -33,21 +33,21 @@ describe('evidence boundaries', () => {
   it('rejects responses missing answer text', () => expect(() => parseReply({ ...payload, answer: null })).toThrow());
   it('does not treat string flags as successful verification', () => expect(parseReply({ ...payload, verified: 'true' }).verified).toBe(false));
   it('does not display planned or failed tool calls as returned evidence', () => {
-    expect(parseReply({ ...payload, trace: { tools: ['xhs_search_feeds'], execution_errors: { xhs_search: 'failed' } } }).sources).toEqual([]);
+    expect(parseReply({ ...payload, trace: { tools: ['zhihu_search_feeds'], execution_errors: { zhihu_search: 'failed' } } }).sources).toEqual([]);
   });
   it('reports the tools actually present in evidence', () => {
     expect(parseReply({ ...payload, trace: { evidence: { tools: { search: 'commerce_search', memory: 'memory_recall' } } } }).sources).toEqual(['commerce_search']);
   });
 });
 describe('conversation permissions', () => {
-  it('maps the current xhs consent response to an authorization state', () => {
-    expect(parseReply({ ...payload, trace: { llm: { clarification: 'shopping_profile_and_xhs_consent' } } }).phase).toBe('awaiting_xhs_consent');
+  it('maps the current zhihu consent response to an authorization state', () => {
+    expect(parseReply({ ...payload, trace: { llm: { clarification: 'shopping_profile_and_zhihu_consent' } } }).phase).toBe('awaiting_zhihu_consent');
   });
   it('retains explicit platform confirmation', () => {
     expect(parseReply({ ...payload, trace: { workflow_stage: 'awaiting_platform_confirmation', proposed_platform: 'ebay' } }).proposedPlatform).toBe('ebay');
   });
   it('uses server context when reading a resumed session', () => {
-    const snapshot = parseSnapshot({ session_id: 'a'.repeat(32), context: { phase: 'awaiting_xhs_login_consent' }, turns: [{ turn_id: 1, user: '需求', assistant: '需要登录' }] });
-    expect(snapshot.phase).toBe('awaiting_xhs_login_consent'); expect(snapshot.turns[0].assistant).toBe('需要登录');
+    const snapshot = parseSnapshot({ session_id: 'a'.repeat(32), context: { phase: 'awaiting_zhihu_consent' }, turns: [{ turn_id: 1, user: '需求', assistant: '需要授权' }] });
+    expect(snapshot.phase).toBe('awaiting_zhihu_consent'); expect(snapshot.turns[0].assistant).toBe('需要授权');
   });
 });

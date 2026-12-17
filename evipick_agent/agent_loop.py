@@ -8,7 +8,7 @@ from .commerce import COMMERCE_SEARCH_TOOLS
 from .evidence import EvidenceStore
 from .models import Goal, Ref
 from .observability import compact, logger, safe_error
-from .planner import allow_browser_fallback, validate_plan
+from .planner import validate_plan
 
 
 AnalyzeEvidence = Callable[[Goal, EvidenceStore, str], Awaitable[Optional[Dict[str, Any]]]]
@@ -21,7 +21,7 @@ class AgentLoopResult:
     execution: Any
     evidence: EvidenceStore
     trace: List[Dict[str, Any]]
-    xhs_analysis_trace: List[Dict[str, Any]]
+    zhihu_analysis_trace: List[Dict[str, Any]]
     clarification: Optional[str]
     tool_calls_used: int
     commerce_searches_used: int
@@ -41,17 +41,16 @@ async def run_agent_loop(
     llm_planner: Any,
     decision_reviewer: Any,
     use_llm_planner: bool,
-    xhs_consent: Optional[bool],
-    stored_xhs_models: List[Dict[str, Any]],
+    zhihu_consent: Optional[bool],
+    stored_zhihu_models: List[Dict[str, Any]],
     commerce_confirmation: Optional[bool],
-    jd_access_consent: Optional[bool],
     memory_context: List[Dict[str, Any]],
     max_review_rounds: int,
     max_agent_replans: int,
     max_tool_calls: int,
     max_commerce_searches: int,
     commerce_search_budget_enabled: bool,
-    analyze_xhs_evidence: AnalyzeEvidence,
+    analyze_zhihu_evidence: AnalyzeEvidence,
 ) -> AgentLoopResult:
     """运行有边界的“复核 → 重规划 → 执行”循环。
 
@@ -64,10 +63,10 @@ async def run_agent_loop(
         if commerce_search_budget_enabled
         else 0
     )
-    xhs_analysis_trace: List[Dict[str, Any]] = []
-    initial_xhs_analysis = await analyze_xhs_evidence(goal, evidence, run_id)
-    if initial_xhs_analysis is not None:
-        xhs_analysis_trace.append(initial_xhs_analysis)
+    zhihu_analysis_trace: List[Dict[str, Any]] = []
+    initial_zhihu_analysis = await analyze_zhihu_evidence(goal, evidence, run_id)
+    if initial_zhihu_analysis is not None:
+        zhihu_analysis_trace.append(initial_zhihu_analysis)
     trace: List[Dict[str, Any]] = []
     clarification: Optional[str] = None
     user_action_codes = _user_action_error_codes(execution)
@@ -166,8 +165,8 @@ async def run_agent_loop(
             goal,
             registry,
             route_tools,
-            xhs_consent=xhs_consent,
-            xhs_models=stored_xhs_models,
+            zhihu_consent=zhihu_consent,
+            zhihu_models=stored_zhihu_models,
             commerce_confirmation=commerce_confirmation,
             memory_context=memory_context,
             execution_feedback={
@@ -208,8 +207,6 @@ async def run_agent_loop(
             )
             trace[-1]["replan_status"] = "clarification_required"
             break
-        if jd_access_consent is True:
-            allow_browser_fallback(replanning.plan)
         replan_violations = validate_plan(
             replanning.plan,
             registry,
@@ -288,7 +285,7 @@ async def run_agent_loop(
             review_round,
             compact([step.tool for step in plan.steps]),
         )
-        evidence = EvidenceStore.from_context(memory_context, stored_xhs_models)
+        evidence = EvidenceStore.from_context(memory_context, stored_zhihu_models)
         execution = await executor.execute(
             plan,
             run_id,
@@ -304,9 +301,9 @@ async def run_agent_loop(
             commerce_searches_used += _executed_tool_count(
                 plan, execution, COMMERCE_SEARCH_TOOLS
             )
-        replanned_xhs_analysis = await analyze_xhs_evidence(goal, evidence, run_id)
-        if replanned_xhs_analysis is not None:
-            xhs_analysis_trace.append(replanned_xhs_analysis)
+        replanned_zhihu_analysis = await analyze_zhihu_evidence(goal, evidence, run_id)
+        if replanned_zhihu_analysis is not None:
+            zhihu_analysis_trace.append(replanned_zhihu_analysis)
         trace[-1]["replan_status"] = "executed"
         current_failure_signature = _failure_signature(execution)
         if (
@@ -328,7 +325,7 @@ async def run_agent_loop(
         execution=execution,
         evidence=evidence,
         trace=trace,
-        xhs_analysis_trace=xhs_analysis_trace,
+        zhihu_analysis_trace=zhihu_analysis_trace,
         clarification=clarification,
         tool_calls_used=tool_calls_used,
         commerce_searches_used=commerce_searches_used,
@@ -381,21 +378,7 @@ def _executed_tool_count(plan: Any, execution: Any, tool_names: Any) -> int:
 
 
 def _user_action_error_codes(execution: Any) -> list:
-    blocking = {
-        "JD_LOGIN_REQUIRED",
-        "CLI_NOT_INSTALLED",
-        "JD_RATE_LIMITED",
-        "JD_RESPONSE_TIMEOUT",
-        "BROWSER_TIMEOUT",
-        "BROWSER_SESSION_LOST",
-        "JD_BROWSER_CONSENT_REQUIRED",
-        "ANT_PLANET_EMPTY_RESULT",
-        "ANT_PLANET_NOT_CONFIGURED",
-        "ANT_PLANET_HTTP_ERROR",
-        "ANT_PLANET_UNAVAILABLE",
-        "ANT_PLANET_API_ERROR",
-        "ANT_PLANET_INVALID_RESPONSE",
-    }
+    blocking = set()
     found = []
     for detail in execution.error_details.values():
         code = detail.get("code")

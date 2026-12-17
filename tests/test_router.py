@@ -6,7 +6,6 @@ from evipick_agent.router import (
     PolicyRouter,
     extract_budget,
     extract_currency,
-    extract_jd_sku,
     extract_platform,
     extract_search_keyword,
     extract_target_price,
@@ -74,12 +73,12 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(self.router.route("你好").intent, Intent.OPEN_ENDED)
 
     def test_action_only_phrases_are_not_product_categories(self):
-        for text in ("那直接帮我推荐吧", "直接查询京东", "继续推荐"):
+        for text in ("那直接帮我推荐吧", "继续推荐"):
             goal = parse_goal(text, self.router.route(text))
             self.assertIsNone(goal.category, text)
 
-    def test_explicit_xhs_review_routes_to_agent_loop(self):
-        route = self.router.route("请帮我查询下小红书，第一款用着怎么样")
+    def test_explicit_zhihu_review_routes_to_agent_loop(self):
+        route = self.router.route("请帮我查询下知乎，第一款用着怎么样")
         self.assertEqual(route.intent, Intent.PRODUCT_RECOMMEND)
         self.assertEqual(route.mode, "agent_loop")
 
@@ -147,24 +146,19 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(extract_budget("我有1w块钱预算，想买台电脑"), (None, 1000000))
         self.assertEqual(extract_search_keyword("我有1w块钱预算，想买台电脑"), "电脑")
 
-    def test_jd_product_url_routes_to_price_compare_and_uses_sku(self):
-        text = "https://item.jd.com/100242245494.html"
-        route = self.router.route(text)
-        goal = parse_goal(text, route)
-        self.assertEqual(route.intent, Intent.PRICE_COMPARE)
-        self.assertEqual(goal.keyword, "100242245494")
-        self.assertEqual(extract_jd_sku("商品编号：100242245494"), "100242245494")
-
     def test_platform_currency_and_policy_are_structured(self):
         self.assertEqual(extract_platform("去 eBay 查一下"), "ebay")
-        self.assertEqual(extract_platform("比较京东和 eBay"), "all")
+        self.assertEqual(extract_platform("比较知乎和 eBay"), "all")
         self.assertEqual(extract_currency("预算 $100"), "USD")
-        goal = parse_goal("去京东查耳机多少钱", self.router.route("去京东查耳机多少钱"))
-        self.assertEqual(goal.platform, "jd")
+        goal = parse_goal("去 eBay 查耳机多少钱", self.router.route("去 eBay 查耳机多少钱"))
+        self.assertEqual(goal.platform, "ebay")
         self.assertEqual(goal.action_type, "read")
         self.assertEqual(
-            PolicyRouter().platform_issue(goal, "ebay_browse_api"),
-            "requested_platform_unavailable",
+            PolicyRouter().platform_issue(
+                parse_goal("比较知乎和 eBay", self.router.route("比较知乎和 eBay")),
+                "ebay_browse_api",
+            ),
+            "cross_platform_search_unavailable",
         )
 
 

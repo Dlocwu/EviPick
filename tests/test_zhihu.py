@@ -1,6 +1,6 @@
 import unittest
 
-from evipick_agent.tools.xhs_mcp import XHSMCPError
+from evipick_agent.tools.zhihu import ZhihuError
 from evipick_agent.tools.zhihu import ZhihuTools, parse_zhihu_search
 
 
@@ -32,7 +32,7 @@ class ZhihuParseTests(unittest.TestCase):
 class ZhihuToolsTests(unittest.IsolatedAsyncioTestCase):
     async def test_missing_cookie_raises(self):
         tools = ZhihuTools(cookie="")
-        with self.assertRaises(XHSMCPError) as ctx:
+        with self.assertRaises(ZhihuError) as ctx:
             await tools.search_feeds("iPhone 15")
         self.assertEqual(ctx.exception.code, "ZHIHU_NOT_LOGGED_IN")
 

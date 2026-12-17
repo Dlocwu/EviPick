@@ -3,18 +3,18 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 from typing import Any, Dict
 
 from .commerce import COMMERCE_SEARCH
 from .env import load_dotenv
 from .price_monitor import PriceMonitorStore, check_active_monitors
 from .agent import build_runtime_agent
-from .tools.jd_browser import JDBrowserConfig
 
 
 def main() -> None:
     load_dotenv()
-    parser = argparse.ArgumentParser(description="EviPick 京东降价监控任务")
+    parser = argparse.ArgumentParser(description="EviPick 降价监控任务")
     commands = parser.add_subparsers(dest="command", required=True)
     list_parser = commands.add_parser("list", help="列出本地监控任务")
     list_parser.add_argument("--status", choices=["active", "triggered", "cancelled"])
@@ -25,10 +25,10 @@ def main() -> None:
     watch_parser.add_argument("--interval-minutes", type=float, default=60.0)
     args = parser.parse_args()
 
-    config = JDBrowserConfig.from_env()
-    if not config.history_db_path:
+    history_db_path = os.environ.get("EVIPICK_PRICE_HISTORY_DB", "").strip()
+    if not history_db_path:
         parser.error("EVIPICK_PRICE_HISTORY_DB cannot be empty when monitoring is enabled")
-    store = PriceMonitorStore(config.history_db_path)
+    store = PriceMonitorStore(history_db_path)
     if args.command == "list":
         _print({"monitors": store.list(args.status), "counts": store.counts()})
         return

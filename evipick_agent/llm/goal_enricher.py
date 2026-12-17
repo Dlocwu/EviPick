@@ -25,7 +25,7 @@ GOAL_SCHEMA: Dict[str, Any] = {
         "features": {"type": "array", "items": {"type": "string"}},
         "platform": {
             "type": ["string", "null"],
-            "enum": ["ebay", "jd", "xhs", "all", None],
+            "enum": ["ebay", "zhihu", "all", None],
         },
         "search_query": {"type": ["string", "null"]},
         "currency": {"type": ["string", "null"]},
@@ -262,7 +262,7 @@ def _merge_features(existing: list, value: Any) -> list:
 
 def _platform(value: Any) -> Optional[str]:
     normalized = _optional_string(value)
-    return normalized if normalized in {"ebay", "jd", "xhs", "all"} else None
+    return normalized if normalized in {"ebay", "zhihu", "all"} else None
 
 
 def _currency(value: Any) -> Optional[str]:

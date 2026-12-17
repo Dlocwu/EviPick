@@ -15,14 +15,14 @@ async def _run_once(
     show_trace: bool,
     use_llm: bool,
     use_mock: bool,
-    jd_source: Optional[str] = None,
+    commerce_source: Optional[str] = None,
     verbose: bool = False,
 ) -> None:
     configure_logging(verbose)
     agent = build_runtime_agent(
         use_llm=use_llm,
         use_mock=use_mock,
-        jd_source=jd_source,
+        commerce_source=commerce_source,
     )
     response = await agent.run(message)
     print(response.answer)
@@ -45,11 +45,11 @@ def main() -> None:
         action="store_true",
         help="使用本地 Mock 商品数据，忽略已配置的商品源",
     )
-    parser.add_argument("--source", "--jd-source", dest="jd_source", choices=["ebay", "hybrid", "browser"], help="覆盖 EVIPICK_COMMERCE_SOURCE")
+    parser.add_argument("--source", dest="commerce_source", choices=["ebay", "mock"], help="覆盖 EVIPICK_COMMERCE_SOURCE")
     parser.add_argument("-v", "--verbose", action="store_true", help="实时打印脱敏调用日志")
     args = parser.parse_args()
     use_llm = args.use_llm
-    asyncio.run(_run_once(" ".join(args.message), args.trace, use_llm, args.mock, args.jd_source, args.verbose))
+    asyncio.run(_run_once(" ".join(args.message), args.trace, use_llm, args.mock, args.commerce_source, args.verbose))
 
 
 if __name__ == "__main__":

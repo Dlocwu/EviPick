@@ -181,7 +181,7 @@ class SessionDeletionRegressionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_budget_change_preserves_product_and_replaces_old_constraint(self):
         with tempfile.TemporaryDirectory() as temp:
-            manager=ConversationManager(EviPickAgent(build_mock_registry(monitor_db_path=temp+'/p.sqlite'),data_source='mock_jd'))
+            manager=ConversationManager(EviPickAgent(build_mock_registry(monitor_db_path=temp+'/p.sqlite'),data_source='mock_ebay'))
             first=await manager.chat('预算1000，推荐降噪蓝牙耳机')
             await manager.chat('预算改成500元',first.session_id)
             context=manager.session_summary(first.session_id)['context']

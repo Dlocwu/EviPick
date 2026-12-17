@@ -9,7 +9,7 @@ from .models import LLMMessage, LLMProviderError, LLMResponse
 from .planner import LLMPlanner, PlanningOutcome
 from .reviewer import DecisionReview, LLMDecisionReviewer
 from .response_verifier import LLMResponseReview, LLMResponseVerifier
-from .xhs_analyzer import LLMXHSEvidenceAnalyzer, XHSAnalysis
+from .zhihu_analyzer import LLMZhihuEvidenceAnalyzer, ZhihuAnalysis
 from .providers import AnthropicProvider, OpenAICompatibleProvider, OpenAIProvider
 
 __all__ = [
@@ -27,12 +27,12 @@ __all__ = [
     "LLMResponse",
     "LLMResponseReview",
     "LLMResponseVerifier",
-    "LLMXHSEvidenceAnalyzer",
+    "LLMZhihuEvidenceAnalyzer",
     "PlanningOutcome",
     "DecisionReview",
     "ExtractedMemory",
     "ConversationReply",
-    "XHSAnalysis",
+    "ZhihuAnalysis",
     "OpenAICompatibleProvider",
     "OpenAIProvider",
     "create_provider",

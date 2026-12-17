@@ -11,7 +11,7 @@ async function request(path, method = 'GET', body) {
   return response.json();
 }
 const ready = await request('/ready');
-assert.equal(ready.data_source, 'mock_jd', 'Refusing to send fixture writes to a real data source. Start npm run dev:demo.');
+assert.equal(ready.data_source, 'mock_ebay', 'Refusing to send fixture writes to a real data source. Start npm run dev:demo.');
 const page = await fetch(base);
 assert.equal(page.status, 200);
 assert((await page.text()).includes('id="root"'));

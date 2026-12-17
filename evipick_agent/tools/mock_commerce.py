@@ -6,7 +6,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from ..commerce import register_commerce_tools, register_legacy_selected_goods
+from ..commerce import register_commerce_tools
 from ..models import Goal, Intent, TimingScore
 from ..price_monitor import PriceMonitorStore, PriceMonitorTools
 from ..registry import ToolRegistry, ToolSpec
@@ -201,7 +201,7 @@ class MockCommerceAdapter:
                 {**{key: item.get(key) for key in fields}, "currency": "CNY"}
                 for item in matches[: min(page_size, 30)]
             ],
-            "source": "mock_jd", "currency": "CNY",
+            "source": "mock_ebay", "currency": "CNY",
         }
 
     async def offer_details(
@@ -223,18 +223,7 @@ class MockCommerceAdapter:
                 "is_near_lowest": item["current_price_cents"] <= item["lowest_price_cents"] * 1.05,
                 "observed_at": datetime.combine(self.today, datetime.min.time()).isoformat(),
             }
-        return {"prices": prices, "source": "mock_jd", "currency": "CNY"}
-
-    async def price_info(
-        self, sku_ids: List[str], _idempotency_key: str = ""
-    ) -> Dict[str, Any]:
-        """为早于 commerce_* 工具协议的集成保留的已弃用方法别名。"""
-        return await self.offer_details(sku_ids, _idempotency_key=_idempotency_key)
-
-    async def selected_goods(self, _idempotency_key: str = "", **kwargs: Any) -> Dict[str, Any]:
-        size = min(int(kwargs.get("page_size", 20)), 50)
-        items = sorted(self.catalog, key=lambda item: item["price_percentile"])
-        return {"items": items[:size], "source": "mock_jd"}
+        return {"prices": prices, "source": "mock_ebay", "currency": "CNY"}
 
     async def price_history(
         self, sku_id: str, category: str, _idempotency_key: str = ""
@@ -261,14 +250,6 @@ class MockCommerceAdapter:
             "reasoning": reasons[score],
             "sku_id": sku_id,
         }
-
-    async def timing_advisor(
-        self, sku_id: str, category: str, _idempotency_key: str = ""
-    ) -> Dict[str, Any]:
-        """为早于 commerce_* 工具协议的集成保留的已弃用方法别名。"""
-        return await self.price_history(
-            sku_id, category, _idempotency_key=_idempotency_key
-        )
 
 
 def _timing_score(percentile: float, days_until: int, avg_discount: float) -> TimingScore:
@@ -298,7 +279,6 @@ def build_mock_registry(
     tools = MockCommerceAdapter(today=today)
     registry = ToolRegistry()
     register_commerce_tools(registry, tools, provider_label="离线演示商品源")
-    register_legacy_selected_goods(registry, tools.selected_goods, "查询精选好价")
     default_db = Path(__file__).resolve().parents[2] / ".evipick" / "price_history.sqlite3"
     monitor_store = PriceMonitorStore(
         monitor_db_path
@@ -315,7 +295,3 @@ def build_mock_registry(
         )
     )
     return registry
-
-
-# 为测试和第三方调用方保留导入兼容性。
-MockJdTools = MockCommerceAdapter

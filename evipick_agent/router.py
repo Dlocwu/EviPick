@@ -19,9 +19,9 @@ ROUTES = {
         [
             COMMERCE_SEARCH,
             COMMERCE_OFFER_DETAILS,
-            "xhs_search_feeds",
-            "xhs_model_extract",
-            "xhs_product_review",
+            "zhihu_search_feeds",
+            "zhihu_model_extract",
+            "zhihu_product_review",
             COMMERCE_SEARCH_MODELS,
         ],
         8,
@@ -98,9 +98,7 @@ class FallbackIntentRouter:
             return ROUTES[Intent.BUDGET_ALLOCATE]
         if re.search(r"(?:历史最低|什么价|多少钱|价格多少|查价|贵不贵|比价|历史价格|(?:查|看|问|想知道).{0,4}价格)", normalized):
             return ROUTES[Intent.PRICE_COMPARE]
-        if extract_jd_sku(normalized, require_url=True):
-            return ROUTES[Intent.PRICE_COMPARE]
-        if ("小红书" in normalized or "红薯" in normalized) and self._contains(
+        if ("知乎" in normalized or "口碑" in normalized) and self._contains(
             normalized, ["搜", "查", "看", "口碑", "评价", "体验", "用着", "怎么样"]
         ):
             return ROUTES[Intent.PRODUCT_RECOMMEND]
@@ -137,8 +135,8 @@ class PolicyRouter:
         requested = (goal.platform or "").lower()
         if not requested:
             return None
-        if requested == "xhs":
-            # 小红书是独立注册的辅助证据工具，不依赖当前配置的商品价格源。
+        if requested == "zhihu":
+            # 知乎是独立注册的辅助口碑工具，不依赖当前配置的商品价格源。
             return None
         available = self.source_platform(data_source)
         if requested == "all":
@@ -149,10 +147,8 @@ class PolicyRouter:
 
     @staticmethod
     def source_platform(data_source: str) -> Optional[str]:
-        if data_source == "ebay_browse_api":
+        if data_source in {"ebay_browse_api", "mock_ebay"}:
             return "ebay"
-        if data_source == "mock_jd" or "jd" in data_source or "ant_planet" in data_source:
-            return "jd"
         return None
 
 
@@ -252,17 +248,14 @@ def extract_platform(text: str) -> Optional[str]:
     normalized = text.lower()
     found = []
     ebay_negated = bool(re.search(r"(?:不用|不要|别|不在).{0,6}(?:ebay|易贝)", normalized))
-    jd_negated = bool(re.search(r"(?:不用|不要|别|不在).{0,6}京东", normalized))
-    xhs_negated = bool(re.search(r"(?:不用|不要|别|不看).{0,6}(?:小红书|红薯)", normalized))
+    zhihu_negated = bool(re.search(r"(?:不用|不要|别|不看).{0,6}知乎", normalized))
     if not ebay_negated and re.search(
         r"(?:https?://[^\s]*ebay\.|(?<![a-z0-9])ebay(?![a-z0-9])|易贝)",
         normalized,
     ):
         found.append("ebay")
-    if not jd_negated and re.search(r"(?:https?://[^\s]*jd\.com|京东)", normalized):
-        found.append("jd")
-    if not xhs_negated and re.search(r"(?:xiaohongshu\.com|小红书|红薯)", normalized):
-        found.append("xhs")
+    if not zhihu_negated and re.search(r"(?:zhihu\.com|知乎)", normalized):
+        found.append("zhihu")
     unique = list(dict.fromkeys(found))
     return unique[0] if len(unique) == 1 else ("all" if len(unique) > 1 else None)
 
@@ -281,21 +274,6 @@ def extract_currency(text: str) -> Optional[str]:
         if re.search(pattern,text,re.I):
             return currency
     return None
-
-
-def extract_jd_sku(text: str, require_url: bool = False) -> Optional[str]:
-    """从桌面端或移动端商品 URL，或显式 SKU 标记中提取京东 SKU。"""
-    url_match = re.search(
-        r"(?:item\.jd\.com/(?:product/)?|item\.m\.jd\.com/product/)(\d{5,20})(?:\.html)?",
-        text,
-        re.IGNORECASE,
-    )
-    if url_match:
-        return url_match.group(1)
-    if require_url:
-        return None
-    label_match = re.search(r"\b(?:sku|商品编号|商品号)\s*[:：#]?\s*(\d{5,20})\b", text, re.IGNORECASE)
-    return label_match.group(1) if label_match else None
 
 
 def extract_search_keyword(text: str) -> Optional[str]:
@@ -387,7 +365,7 @@ def _is_action_only_keyword(value: str) -> bool:
         re.fullmatch(
             r"(?:那|那就|就)?(?:直接)?(?:请)?(?:帮我|给我)?"
             r"(?:推荐|查询|搜索|查|看看|看|继续推荐|继续查询)"
-            r"(?:一下|下)?(?:京东)?(?:吧|呢|即可|就行)?",
+            r"(?:一下|下)?(?:吧|呢|即可|就行)?",
             normalized,
         )
     )
@@ -423,20 +401,19 @@ def parse_goal(text: str, route: Route) -> Goal:
         if any(alias.lower() in text.lower() for alias in aliases)
     ]
     category = extract_category(text)
-    sku_id = extract_jd_sku(text)
     extracted_keyword = extract_search_keyword(text)
     return Goal(
         raw_text=text,
         intent=route.intent,
         category=category,
-        keyword=sku_id or category or extracted_keyword or text.strip(),
+        keyword=category or extracted_keyword or text.strip(),
         budget_min_cents=budget_min,
         budget_max_cents=budget_max,
         features=features,
         target_price_cents=extract_target_price(text),
         max_steps=route.max_steps,
         platform=extract_platform(text),
-        search_query=sku_id or category or extracted_keyword or text.strip(),
+        search_query=category or extracted_keyword or text.strip(),
         currency=extract_currency(text),
         action_type="write" if route.intent == Intent.PRICE_MONITOR_SET else "read",
     )

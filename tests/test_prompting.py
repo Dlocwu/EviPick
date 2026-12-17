@@ -10,7 +10,7 @@ class PromptingTests(unittest.TestCase):
         instructions = load_agent_instructions()
         self.assertIn("EviPick", instructions)
         self.assertIn("普通对话", instructions)
-        self.assertIn("www.jd.com", instructions)
+        self.assertIn("eBay", instructions)
 
     def test_role_prompt_contains_shared_contract(self):
         prompt = agent_system_prompt("当前角色只返回 JSON。", "共享契约内容")

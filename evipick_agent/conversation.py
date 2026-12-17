@@ -52,18 +52,14 @@ class ConversationSession:
     features: List[str] = field(default_factory=list)
     last_recommendations: List[Dict[str, Any]] = field(default_factory=list)
     awaiting_clarification: bool = False
-    xhs_consent: Optional[bool] = None
-    awaiting_xhs_consent: bool = False
-    xhs_login_consent: Optional[bool] = None
-    awaiting_xhs_login_consent: bool = False
-    xhs_models: List[Dict[str, Any]] = field(default_factory=list)
+    zhihu_consent: Optional[bool] = None
+    awaiting_zhihu_consent: bool = False
+    zhihu_models: List[Dict[str, Any]] = field(default_factory=list)
     proposed_platform: Optional[str] = None
     platform_confirmation: Optional[bool] = None
     awaiting_platform_confirmation: bool = False
     awaiting_commerce_confirmation: bool = False
     commerce_confirmation: Optional[bool] = None
-    jd_access_consent: Optional[bool] = None
-    awaiting_jd_access_consent: bool = False
     phase: str = "idle"
     persona_profile: Dict[str, Any] = field(default_factory=dict)
     active_persona_id: Optional[str] = None
@@ -80,39 +76,17 @@ class ConversationSession:
         allowed = {
             "idle",
             "awaiting_clarification",
-            "awaiting_xhs_consent",
-            "awaiting_xhs_login_consent",
+            "awaiting_zhihu_consent",
             "awaiting_platform_confirmation",
             "awaiting_commerce_confirmation",
-            "awaiting_jd_access_consent",
         }
         if phase not in allowed:
             raise ValueError("unknown conversation phase: %s" % phase)
         self.phase = phase
         self.awaiting_clarification = phase != "idle"
-        self.awaiting_xhs_consent = phase == "awaiting_xhs_consent"
-        self.awaiting_xhs_login_consent = phase == "awaiting_xhs_login_consent"
+        self.awaiting_zhihu_consent = phase == "awaiting_zhihu_consent"
         self.awaiting_platform_confirmation = phase == "awaiting_platform_confirmation"
         self.awaiting_commerce_confirmation = phase == "awaiting_commerce_confirmation"
-        self.awaiting_jd_access_consent = phase == "awaiting_jd_access_consent"
-
-    @property
-    def awaiting_jd_confirmation(self) -> bool:
-        """已弃用的兼容视图，请使用 awaiting_commerce_confirmation。"""
-        return self.awaiting_commerce_confirmation
-
-    @awaiting_jd_confirmation.setter
-    def awaiting_jd_confirmation(self, value: bool) -> None:
-        self.awaiting_commerce_confirmation = value
-
-    @property
-    def jd_confirmation(self) -> Optional[bool]:
-        """已弃用的兼容视图，请使用 commerce_confirmation。"""
-        return self.commerce_confirmation
-
-    @jd_confirmation.setter
-    def jd_confirmation(self, value: Optional[bool]) -> None:
-        self.commerce_confirmation = value
 
 
 @dataclass
@@ -237,24 +211,6 @@ class ConversationManager:
         for session in candidates[:overflow]:
             self._sessions.pop(session.session_id, None)
 
-    def should_launch_jd_login(self, session_id: Optional[str], message: str) -> bool:
-        if not session_id or self.agent.data_source == "mock_jd":
-            return False
-        session = self.get_session(session_id)
-        return bool(
-            session.awaiting_jd_access_consent
-            and _extract_jd_access_consent(message, True) is True
-        )
-
-    def should_launch_xhs_login(self, session_id: Optional[str], message: str) -> bool:
-        if not session_id:
-            return False
-        session = self.get_session(session_id)
-        return bool(
-            session.awaiting_xhs_login_consent
-            and _extract_xhs_login_consent(message, True) is True
-        )
-
     async def chat(
         self,
         message: str,
@@ -298,34 +254,24 @@ class ConversationManager:
                     session.platform = session.proposed_platform
             consent = (
                 None
-                if session.awaiting_commerce_confirmation and session.xhs_models
-                else _extract_xhs_consent(
-                    clean_message, session.awaiting_xhs_consent
+                if session.awaiting_commerce_confirmation and session.zhihu_models
+                else _extract_zhihu_consent(
+                    clean_message, session.awaiting_zhihu_consent
                 )
             )
             if consent is not None:
-                session.xhs_consent = consent
-            xhs_login_decision = _extract_xhs_login_consent(
-                clean_message, session.awaiting_xhs_login_consent
-            )
-            if xhs_login_decision is not None:
-                session.xhs_login_consent = xhs_login_decision
+                session.zhihu_consent = consent
             commerce_confirmation = _extract_commerce_confirmation(
                 clean_message, session.awaiting_commerce_confirmation
             )
             if commerce_confirmation is not None:
                 session.commerce_confirmation = commerce_confirmation
-            jd_access_decision = _extract_jd_access_consent(
-                clean_message, session.awaiting_jd_access_consent
-            )
-            if jd_access_decision is not None:
-                session.jd_access_consent = jd_access_decision
             effective_message = self._with_context(clean_message, session)
             referenced_item = _resolve_recommendation_reference(
                 clean_message, session.last_recommendations
             )
             unresolved_reference = bool(
-                ("小红书" in clean_message or "红薯" in clean_message)
+                "知乎" in clean_message
                 and _has_recommendation_reference(clean_message)
                 and referenced_item is None
             )
@@ -340,15 +286,12 @@ class ConversationManager:
                     "user_id": session.user_id,
                     "session_id": session.session_id,
                     "turn_id": next_turn_id,
-                    "xhs_consent": session.xhs_consent,
-                    "awaiting_xhs_consent": session.awaiting_xhs_consent,
-                    "xhs_login_consent": session.xhs_login_consent,
-                    "awaiting_xhs_login_consent": session.awaiting_xhs_login_consent,
-                    "xhs_models": session.xhs_models,
+                    "zhihu_consent": session.zhihu_consent,
+                    "awaiting_zhihu_consent": session.awaiting_zhihu_consent,
+                    "zhihu_models": session.zhihu_models,
                     "platform_confirmation": session.platform_confirmation,
                     "proposed_platform": session.proposed_platform,
                     "commerce_confirmation": session.commerce_confirmation,
-                    "jd_access_consent": session.jd_access_consent,
                     "phase": session.phase,
                     "preserve_product_context": (
                         "对话上下文：之前讨论的商品是" in effective_message
@@ -363,7 +306,7 @@ class ConversationManager:
                         "budget_max_cents": session.budget_max_cents,
                         "features": list(session.features),
                     },
-                    "xhs_review_target": referenced_item,
+                    "zhihu_review_target": referenced_item,
                     "unresolved_recommendation_reference": unresolved_reference,
                     "persona": persona,
                     "history": [
@@ -446,18 +389,14 @@ class ConversationManager:
                 "features": session.features,
                 "last_recommendations": session.last_recommendations,
                 "awaiting_clarification": session.awaiting_clarification,
-                "xhs_consent": session.xhs_consent,
-                "awaiting_xhs_consent": session.awaiting_xhs_consent,
-                "xhs_login_consent": session.xhs_login_consent,
-                "awaiting_xhs_login_consent": session.awaiting_xhs_login_consent,
-                "xhs_models": session.xhs_models,
+                "zhihu_consent": session.zhihu_consent,
+                "awaiting_zhihu_consent": session.awaiting_zhihu_consent,
+                "zhihu_models": session.zhihu_models,
                 "proposed_platform": session.proposed_platform,
                 "platform_confirmation": session.platform_confirmation,
                 "awaiting_platform_confirmation": session.awaiting_platform_confirmation,
                 "awaiting_commerce_confirmation": session.awaiting_commerce_confirmation,
                 "commerce_confirmation": session.commerce_confirmation,
-                "jd_access_consent": session.jd_access_consent,
-                "awaiting_jd_access_consent": session.awaiting_jd_access_consent,
                 "phase": session.phase,
             },
             "turns": [vars(turn) for turn in session.turns],
@@ -490,16 +429,6 @@ class ConversationManager:
                 message, True, session.proposed_platform
             )
             is not None
-        ):
-            current_category = None
-        if (
-            session.awaiting_jd_access_consent
-            and _extract_jd_access_consent(message, True) is not None
-        ):
-            current_category = None
-        if (
-            session.awaiting_xhs_login_consent
-            and _extract_xhs_login_consent(message, True) is not None
         ):
             current_category = None
         category_refinement = bool(current_category and current_category != session.category)
@@ -561,7 +490,7 @@ class ConversationManager:
             session.search_query = search_query.strip()
         platform = goal.get("platform")
         if (
-            platform in {"ebay", "jd", "xhs", "all"}
+            platform in {"ebay", "zhihu", "all"}
             and workflow_stage != "awaiting_platform_confirmation"
         ):
             session.platform = platform
@@ -596,39 +525,37 @@ class ConversationManager:
                 "shopping_details_required",
                 "shopping_budget_required",
                 "shopping_preference_required",
-                "shopping_profile_and_xhs_consent",
-                "xhs_consent_required",
+                "shopping_profile_and_zhihu_consent",
+                "zhihu_consent_required",
                 "result_review",
                 "planner_clarification",
             }
         )
-        awaiting_xhs_consent = (
+        awaiting_zhihu_consent = (
             isinstance(llm, dict)
             and llm.get("clarification") in {
-                "shopping_profile_and_xhs_consent",
-                "xhs_consent_required",
+                "shopping_profile_and_zhihu_consent",
+                "zhihu_consent_required",
             }
         )
-        xhs_models = response.trace.get("xhs_models")
-        if isinstance(xhs_models, list) and xhs_models:
-            session.xhs_models = [item for item in xhs_models if isinstance(item, dict)][:3]
+        zhihu_models = response.trace.get("zhihu_models")
+        if isinstance(zhihu_models, list) and zhihu_models:
+            session.zhihu_models = [item for item in zhihu_models if isinstance(item, dict)][:3]
         awaiting_platform_confirmation = workflow_stage == "awaiting_platform_confirmation"
         if awaiting_platform_confirmation:
             proposed_platform = response.trace.get("proposed_platform")
             session.proposed_platform = (
                 proposed_platform
-                if proposed_platform in {"ebay", "jd"}
+                if proposed_platform == "ebay"
                 else None
             )
             session.platform_confirmation = None
         if (
             workflow_stage == "awaiting_commerce_confirmation"
-            and "xhs_model_extract" in response.trace.get("tools", [])
+            and "zhihu_model_extract" in response.trace.get("tools", [])
         ):
             session.commerce_confirmation = None
         awaiting_commerce_confirmation = workflow_stage == "awaiting_commerce_confirmation"
-        awaiting_jd_access_consent = workflow_stage == "awaiting_jd_access_consent"
-        awaiting_xhs_login_consent = workflow_stage == "awaiting_xhs_login_consent"
         next_phase = "idle"
         if awaiting_platform_confirmation:
             next_phase = "awaiting_platform_confirmation"
@@ -636,31 +563,19 @@ class ConversationManager:
             session.proposed_platform = None
             session.platform_confirmation = None
             next_phase = "idle"
-        elif awaiting_xhs_login_consent:
-            session.xhs_login_consent = None
-            next_phase = "awaiting_xhs_login_consent"
-        elif workflow_stage == "xhs_login_declined":
-            session.xhs_login_consent = None
-            next_phase = "idle"
-        elif awaiting_jd_access_consent:
-            next_phase = "awaiting_jd_access_consent"
-        elif workflow_stage == "jd_access_declined":
-            next_phase = "idle"
         elif awaiting_commerce_confirmation:
             next_phase = "awaiting_commerce_confirmation"
-        elif workflow_stage in {"commerce_completed", "xhs_only_completed", "xhs_review_completed"}:
-            session.xhs_models = []
-            session.xhs_consent = None
+        elif workflow_stage in {"commerce_completed", "zhihu_only_completed", "zhihu_review_completed"}:
+            session.zhihu_models = []
+            session.zhihu_consent = None
             session.commerce_confirmation = None
             next_phase = "idle"
-        elif awaiting_xhs_consent:
-            next_phase = "awaiting_xhs_consent"
+        elif awaiting_zhihu_consent:
+            next_phase = "awaiting_zhihu_consent"
         elif awaiting_clarification:
             next_phase = "awaiting_clarification"
         else:
             next_phase = "idle"
-        if session.awaiting_xhs_login_consent and next_phase != "awaiting_xhs_login_consent":
-            session.xhs_login_consent = None
         if (
             session.awaiting_platform_confirmation
             and next_phase != "awaiting_platform_confirmation"
@@ -685,16 +600,7 @@ def _extract_platform_confirmation(
         return False
     platform_terms = {
         "ebay": ("ebay", "eby", "易贝"),
-        "jd": ("京东", "jd"),
     }
-    alternative_terms = {
-        "ebay": ("京东", "jd"),
-        "jd": ("ebay", "eby", "易贝"),
-    }
-    if any(
-        term in text for term in alternative_terms.get(proposed_platform or "", ())
-    ):
-        return None
     terms = platform_terms.get(proposed_platform or "", ())
     if any(term in text for term in terms):
         return True
@@ -703,17 +609,17 @@ def _extract_platform_confirmation(
     return None
 
 
-def _extract_xhs_consent(message: str, awaiting: bool) -> Optional[bool]:
+def _extract_zhihu_consent(message: str, awaiting: bool) -> Optional[bool]:
     text = message.strip().lower()
-    explicit_xhs = "小红书" in text or "红薯" in text
-    direct_jd = bool(re.search(r"直接.*(?:京东|查价)|(?:京东).*(?:直接|查询|搜索|查)", text))
-    negative = bool(re.search(r"不(?:用|要|需要|搜|查|看)|别(?:搜|查|看)|直接(?:查|看).*京东", text))
+    explicit_zhihu = "知乎" in text or "口碑" in text
+    direct_commerce = bool(re.search(r"直接.*(?:查价|商品源|eBay)|(?:直接|查询|搜索|查).*(?:商品源|eBay)", text))
+    negative = bool(re.search(r"不(?:用|要|需要|搜|查|看)|别(?:搜|查|看)|直接(?:查|看).*(?:商品源|eBay)", text))
     positive = bool(re.search(r"可以|需要|同意|好(?:的|啊)?|行|搜(?:一下)?|查(?:一下)?|看(?:一下)?", text))
-    if explicit_xhs and negative:
+    if explicit_zhihu and negative:
         return False
-    if direct_jd:
+    if direct_commerce:
         return False
-    if explicit_xhs and positive:
+    if explicit_zhihu and positive:
         return True
     if awaiting and negative:
         return False
@@ -722,35 +628,13 @@ def _extract_xhs_consent(message: str, awaiting: bool) -> Optional[bool]:
     return None
 
 
-def _extract_xhs_login_consent(message: str, awaiting: bool) -> Optional[bool]:
-    if not awaiting:
-        return None
-    text = message.strip().lower()
-    if re.search(r"不(?:允许|同意|要|用|打开|登录)|拒绝|先不|暂时不|别打开", text):
-        return False
-    if re.search(r"允许|同意|可以|好的?|行|打开|登录|继续|没问题", text):
-        return True
-    return None
-
-
 def _extract_commerce_confirmation(message: str, awaiting: bool) -> Optional[bool]:
     if not awaiting:
         return None
     text = message.strip().lower()
-    if re.search(r"不(?:用|要|需要|查|看)|先不|暂时不|不用(?:京东|ebay|易贝)", text):
+    if re.search(r"不(?:用|要|需要|查|看)|先不|暂时不|不用(?:ebay|易贝)", text):
         return False
-    if re.search(r"京东|ebay|易贝|商品源|查价|价格|继续|可以|好的?|行|去查|查一下|看一下", text):
-        return True
-    return None
-
-
-def _extract_jd_access_consent(message: str, awaiting: bool) -> Optional[bool]:
-    if not awaiting:
-        return None
-    text = message.strip().lower()
-    if re.search(r"不(?:允许|同意|要|用|打开|访问)|拒绝|先不|暂时不|别打开", text):
-        return False
-    if re.search(r"允许|同意|可以|好的?|行|打开|访问|继续|没问题", text):
+    if re.search(r"ebay|易贝|商品源|查价|价格|继续|可以|好的?|行|去查|查一下|看一下", text):
         return True
     return None
 
@@ -771,7 +655,7 @@ def _is_contextual_shopping_action(message: str) -> bool:
         re.fullmatch(
             r"(?:那|那就|就)?(?:直接)?(?:请)?(?:帮我|给我)?"
             r"(?:推荐|查询|搜索|查|看看|看|继续推荐|继续查询)"
-            r"(?:一下|下)?(?:京东)?(?:吧|呢|即可|就行)?",
+            r"(?:一下|下)?(?:吧|呢|即可|就行)?",
             normalized,
         )
     )
@@ -883,13 +767,11 @@ def _session_record(
             "budget_max_cents": session.budget_max_cents,
             "features": session.features,
             "last_recommendations": session.last_recommendations,
-            "xhs_consent": session.xhs_consent,
-            "xhs_login_consent": session.xhs_login_consent,
-            "xhs_models": session.xhs_models,
+            "zhihu_consent": session.zhihu_consent,
+            "zhihu_models": session.zhihu_models,
             "proposed_platform": session.proposed_platform,
             "platform_confirmation": session.platform_confirmation,
             "commerce_confirmation": session.commerce_confirmation,
-            "jd_access_consent": session.jd_access_consent,
             "persona": {
                 "profile": session.persona_profile,
                 "active_persona_id": session.active_persona_id,
@@ -940,17 +822,13 @@ def _session_from_record(record: Dict[str, Any]) -> ConversationSession:
             for value in context.get("last_recommendations", [])
             if isinstance(value, dict)
         ][:10],
-        xhs_consent=context.get("xhs_consent"),
-        xhs_login_consent=context.get("xhs_login_consent"),
-        xhs_models=[
-            value for value in context.get("xhs_models", []) if isinstance(value, dict)
+        zhihu_consent=context.get("zhihu_consent"),
+        zhihu_models=[
+            value for value in context.get("zhihu_models", []) if isinstance(value, dict)
         ][:3],
         proposed_platform=context.get("proposed_platform"),
         platform_confirmation=context.get("platform_confirmation"),
-        commerce_confirmation=context.get(
-            "commerce_confirmation", context.get("jd_confirmation")
-        ),
-        jd_access_consent=context.get("jd_access_consent"),
+        commerce_confirmation=context.get("commerce_confirmation"),
         persona_profile=(
             dict(persona.get("profile"))
             if isinstance(persona.get("profile"), dict)
@@ -965,8 +843,6 @@ def _session_from_record(record: Dict[str, Any]) -> ConversationSession:
         persona_awaiting_cold_start=bool(persona.get("awaiting_cold_start")),
     )
     phase = str(record.get("phase") or "idle")
-    if phase == "awaiting_jd_confirmation":
-        phase = "awaiting_commerce_confirmation"
     try:
         session.transition(phase)
     except ValueError:

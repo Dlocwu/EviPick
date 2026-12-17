@@ -29,7 +29,7 @@ class PriceHistoryStore:
         self,
         items: Iterable[Mapping[str, Any]],
         observed_at: Optional[str],
-        source: str = "jd_browser",
+        source: str = "ebay_browse_api",
         **scope: str,
     ) -> None:
         timestamp = _normalize_timestamp(observed_at, self.timezone)
@@ -215,7 +215,7 @@ class PriceHistoryStore:
         connection.execute("""
             CREATE TABLE IF NOT EXISTS price_snapshots (
                 sku_id TEXT NOT NULL, observed_at TEXT NOT NULL, price_cents INTEGER NOT NULL,
-                title TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'jd_browser',
+                title TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'ebay_browse_api',
                 currency TEXT NOT NULL DEFAULT '', platform TEXT NOT NULL DEFAULT '',
                 marketplace_id TEXT NOT NULL DEFAULT '', price_scope TEXT NOT NULL DEFAULT '',
                 PRIMARY KEY (sku_id, observed_at, currency, platform, marketplace_id, price_scope)
@@ -225,7 +225,7 @@ class PriceHistoryStore:
             # Unknown legacy currencies stay unknown; never assume an eBay market.
             rows = connection.execute("SELECT * FROM price_snapshots_legacy").fetchall()
             for row in rows:
-                source = row["source"] if "source" in columns else "jd_browser"
+                source = row["source"] if "source" in columns else "ebay_browse_api"
                 context = price_context({}, source)
                 connection.execute("INSERT OR IGNORE INTO price_snapshots VALUES (?,?,?,?,?,?,?,?,?)",
                     (row["sku_id"], row["observed_at"], row["price_cents"], row["title"], source, *context.values()))

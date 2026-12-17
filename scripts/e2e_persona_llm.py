@@ -14,7 +14,7 @@ from evipick_agent.persona_metrics import get_default_metrics_store
 
 
 async def main():
-    agent = build_runtime_agent(use_llm=True, use_mock=False, jd_source="ebay")
+    agent = build_runtime_agent(use_llm=True, use_mock=False, commerce_source="ebay")
     metrics = get_default_metrics_store()
     flow = PersonaFlow(ConversationManager(agent), metrics=metrics)
     r1 = await flow.chat("预算600美元以内买iPhone，拍照好一点")

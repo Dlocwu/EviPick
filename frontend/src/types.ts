@@ -1,8 +1,7 @@
 export type Mode = 'api' | 'demo';
 export type View = 'chat' | 'history' | 'monitors';
-export type Phase = 'idle' | 'awaiting_clarification' | 'awaiting_xhs_consent' |
-  'awaiting_xhs_login_consent' | 'awaiting_platform_confirmation' |
-  'awaiting_commerce_confirmation' | 'awaiting_jd_access_consent';
+export type Phase = 'idle' | 'awaiting_clarification' | 'awaiting_zhihu_consent' |
+  'awaiting_platform_confirmation' | 'awaiting_commerce_confirmation';
 export interface Candidate {
   id: string;
   title: string;

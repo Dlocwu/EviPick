@@ -18,8 +18,8 @@ class TemplatePlanner:
     def create(
         self,
         goal: Goal,
-        xhs_consent: Optional[bool] = False,
-        xhs_models: Optional[List[Dict[str, Any]]] = None,
+        zhihu_consent: Optional[bool] = False,
+        zhihu_models: Optional[List[Dict[str, Any]]] = None,
         commerce_confirmation: Optional[bool] = None,
     ) -> Plan:
         if goal.intent == Intent.OPEN_ENDED:
@@ -41,8 +41,8 @@ class TemplatePlanner:
         if goal.budget_max_cents is not None:
             search_args["price_max"] = goal.budget_max_cents
 
-        if xhs_consent is True and goal.intent == Intent.PRODUCT_RECOMMEND:
-            if xhs_models:
+        if zhihu_consent is True and goal.intent == Intent.PRODUCT_RECOMMEND:
+            if zhihu_models:
                 if commerce_confirmation is not True:
                     return Plan([])
                 return Plan([
@@ -50,12 +50,12 @@ class TemplatePlanner:
                         "search",
                         COMMERCE_SEARCH_MODELS,
                         {
-                            "models": xhs_models[:3],
+                            "models": zhihu_models[:3],
                             "price_min": goal.budget_min_cents,
                             "price_max": goal.budget_max_cents,
                         },
                         [],
-                        "使用用户刚确认的小红书 Top3 型号查询当前商品源。",
+                        "使用用户刚确认的知乎 Top3 型号查询当前商品源。",
                     ),
                     PlanStep(
                         "prices",
@@ -67,10 +67,10 @@ class TemplatePlanner:
                 ])
             review_target = "指定商品口碑复查" in goal.features
             extraction_tool = (
-                "xhs_product_review" if review_target else "xhs_model_extract"
+                "zhihu_product_review" if review_target else "zhihu_model_extract"
             )
             extraction_args: Dict[str, object] = {
-                "notes": Ref("xhs_search", "items")
+                "notes": Ref("zhihu_search", "items")
             }
             if review_target:
                 extraction_args["product_name"] = goal.keyword or goal.category or goal.raw_text
@@ -78,21 +78,21 @@ class TemplatePlanner:
                 extraction_args["top_k"] = 10
             return Plan([
                 PlanStep(
-                    "xhs_search",
-                    "xhs_search_feeds",
+                    "zhihu_search",
+                    "zhihu_search_feeds",
                     {"keyword": "%s 推荐" % (goal.keyword or goal.category or goal.raw_text), "max_notes": 12},
                     [],
-                    "小红书公开笔记中提到了哪些具体商品型号？",
+                    "知乎公开问答中提到了哪些具体商品型号？",
                 ),
                 PlanStep(
-                    "xhs_models",
+                    "zhihu_models",
                     extraction_tool,
                     extraction_args,
-                    ["xhs_search"],
+                    ["zhihu_search"],
                     (
-                        "围绕用户指定商品整理有原帖链接的口碑证据。"
+                        "围绕用户指定商品整理有原回答链接的口碑证据。"
                         if review_target
-                        else "从有来源链接的笔记中生成候选型号池，随后由 LLM 基于需求选出 Top3。"
+                        else "从有来源链接的回答中生成候选型号池，随后由 LLM 基于需求选出 Top3。"
                     ),
                 ),
             ])
@@ -138,15 +138,6 @@ class TemplatePlanner:
                 )
             )
         return Plan(steps)
-
-
-def allow_browser_fallback(plan: Plan) -> None:
-    """将商品搜索步骤标记为允许使用已获授权的京东浏览器。"""
-    for step in plan.steps:
-        canonical_tool = canonical_commerce_tool_name(step.tool)
-        if canonical_tool in {COMMERCE_SEARCH, COMMERCE_SEARCH_MODELS}:
-            step.args = dict(step.args)
-            step.args["allow_browser_fallback"] = True
 
 
 def validate_plan(

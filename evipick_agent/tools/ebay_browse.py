@@ -16,7 +16,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
-from ..commerce import register_commerce_tools, register_legacy_selected_goods
+from ..commerce import register_commerce_tools
 from ..concurrency import async_thread_lock
 from ..price_history import PriceHistoryStore
 from ..product_cache import DEFAULT_CACHE_DB, ProductCache
@@ -395,7 +395,6 @@ def build_ebay_registry(
     )
     registry = ToolRegistry()
     register_commerce_tools(registry, tools, provider_label="eBay Browse API")
-    register_legacy_selected_goods(registry, tools.selected_goods, "搜索 eBay 热门候选商品")
     if resolved.history_db_path:
         monitor_tools = PriceMonitorTools(PriceMonitorStore(resolved.history_db_path))
         registry.register(ToolSpec("price_monitor_create", "持久化 eBay 商品降价监控任务", monitor_tools.create, ["sku_id", "title", "target_price_cents", "current_price_cents"], "WRITE"))

@@ -13,7 +13,7 @@ class FakeRouter:
 
 
 class FakeAgent:
-    data_source = "mock_jd"
+    data_source = "mock_ebay"
 
     def __init__(self, answer_source=None):
         self.router = FakeRouter()

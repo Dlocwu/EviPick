@@ -38,7 +38,7 @@ class AuthenticatedHTTPTests(unittest.TestCase):
         self.bob_memory=MemoryRecord(self.bob,'preference','喜欢相机')
         self.memories=Memories([self.alice_memory,self.bob_memory])
         path=str(Path(self.temp.name)/'prices.sqlite')
-        self.agent=EviPickAgent(build_mock_registry(monitor_db_path=path),data_source='mock_jd',memory_repository=self.memories)
+        self.agent=EviPickAgent(build_mock_registry(monitor_db_path=path),data_source='mock_ebay',memory_repository=self.memories)
         self.agent.price_history_store=PriceHistoryStore(path)
         self.manager=ConversationManager(self.agent)
         self.server=create_server(self.manager,port=0,api_key='service-key',user_tokens={'a'*40:self.alice,'b'*40:self.bob},jobs_path=str(Path(self.temp.name)/'jobs.sqlite'))

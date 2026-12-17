@@ -12,24 +12,6 @@ from evipick_agent.conversation import (
 )
 from evipick_agent.models import AgentResponse, Goal, Intent
 from evipick_agent.tools import build_mock_registry
-from evipick_agent.tools.jd_ant_planet import AntPlanetJDError
-
-
-def consent_gated_mock_registry():
-    registry = build_mock_registry(today=date(2026, 9, 15))
-    spec = registry.get("commerce_search")
-    original = spec.handler
-
-    async def search(allow_browser_fallback=False, **kwargs):
-        if not allow_browser_fallback:
-            raise AntPlanetJDError(
-                "browser consent required",
-                code="JD_BROWSER_CONSENT_REQUIRED",
-            )
-        return await original(**kwargs)
-
-    spec.handler = search
-    return registry
 
 
 class ConversationTests(unittest.IsolatedAsyncioTestCase):
@@ -113,17 +95,17 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
             second.response.trace["goal"]["budget_max_cents"], 1000000
         )
 
-    async def test_direct_jd_followup_keeps_product_and_disables_xhs(self):
+    async def test_direct_commerce_followup_keeps_product_and_disables_zhihu(self):
         first = await self.manager.chat("我想买电脑，预算10000元")
         session = self.manager.get_session(first.session_id)
-        session.xhs_consent = True
+        session.zhihu_consent = True
 
-        result = await self.manager.chat("直接查询京东", first.session_id)
+        result = await self.manager.chat("直接查商品源", first.session_id)
 
         self.assertEqual(result.response.trace["goal"]["category"], "电脑")
         self.assertEqual(result.response.trace["goal"]["keyword"], "电脑")
         self.assertEqual(result.response.trace["goal"]["budget_max_cents"], 1000000)
-        self.assertFalse(self.manager.get_session(first.session_id).xhs_consent)
+        self.assertFalse(self.manager.get_session(first.session_id).zhihu_consent)
         self.assertIn("commerce_search", result.response.trace["tools"])
 
     async def test_scenario_and_budget_reply_keep_computer_context_and_strip_surrogate(self):
@@ -209,35 +191,6 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(merged.keyword, "茅台酒")
 
-    async def test_jd_access_requires_permission_and_tracks_consent(self):
-        manager = ConversationManager(
-            EviPickAgent(
-                consent_gated_mock_registry(),
-                data_source="jd_browser_playwright",
-            )
-        )
-        first = await manager.chat("预算1000元，在京东推荐降噪蓝牙耳机")
-        self.assertEqual(first.response.trace["workflow_stage"], "awaiting_jd_access_consent")
-        self.assertIn("京东大陆站", first.response.answer)
-        self.assertIn("是否允许", first.response.answer)
-        self.assertEqual(first.response.trace["tools"], [])
-        self.assertTrue(manager.get_session(first.session_id).awaiting_jd_access_consent)
-        self.assertTrue(manager.should_launch_jd_login(first.session_id, "允许"))
-
-        second = await manager.chat("允许", first.session_id)
-        self.assertTrue(manager.get_session(first.session_id).jd_access_consent)
-        self.assertIn("commerce_search", second.response.trace["tools"])
-
-    async def test_declining_jd_access_does_not_run_tools(self):
-        manager = ConversationManager(
-            EviPickAgent(consent_gated_mock_registry(), data_source="jd_browser_playwright")
-        )
-        first = await manager.chat("预算1000元，在京东推荐降噪蓝牙耳机")
-        second = await manager.chat("不允许打开京东", first.session_id)
-        self.assertEqual(second.response.trace["workflow_stage"], "jd_access_declined")
-        self.assertEqual(second.response.trace["tools"], [])
-        self.assertIn("不会打开或访问京东", second.response.answer)
-
     async def test_unknown_session_is_rejected(self):
         with self.assertRaises(SessionNotFoundError):
             await self.manager.chat("你好", "0" * 32)
@@ -261,8 +214,7 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
         session.transition("awaiting_commerce_confirmation")
         self.assertTrue(session.awaiting_clarification)
         self.assertTrue(session.awaiting_commerce_confirmation)
-        self.assertFalse(session.awaiting_xhs_consent)
-        self.assertFalse(session.awaiting_jd_access_consent)
+        self.assertFalse(session.awaiting_zhihu_consent)
 
         session.transition("idle")
         self.assertFalse(session.awaiting_clarification)
@@ -274,7 +226,7 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
             {"title": "华硕天选 6", "sku_id": "2"},
         ]
         resolved = _resolve_recommendation_reference(
-            "查一下小红书，第一款用着怎么样", recommendations
+            "查一下知乎，第一款用着怎么样", recommendations
         )
         self.assertEqual(resolved["sku_id"], "1")
 

@@ -11,8 +11,7 @@ from .commerce import COMMERCE_SEARCH
 from .env import load_dotenv
 from .observability import safe_error
 from .tools import build_ebay_registry
-from .tools.jd_ant_planet import AntPlanetJDConfig, AntPlanetJDTools
-from .tools.xhs_mcp import XHSMCPTools
+from .tools.zhihu import ZhihuTools
 
 
 Probe = Callable[[], Awaitable[Dict[str, Any]]]
@@ -31,23 +30,11 @@ async def _probe_ebay(keyword: str) -> Dict[str, Any]:
     }
 
 
-async def _probe_xhs() -> Dict[str, Any]:
-    logged_in = await XHSMCPTools().check_login_status()
+async def _probe_zhihu() -> Dict[str, Any]:
+    logged_in = await ZhihuTools().check_login_status()
     return {
         "status": "ok" if logged_in else "action_required",
         "logged_in": logged_in,
-    }
-
-
-async def _probe_jd(keyword: str) -> Dict[str, Any]:
-    tools = AntPlanetJDTools(AntPlanetJDConfig.from_env())
-    result = await tools.search(keyword=keyword, page_size=3)
-    items = result.get("items", [])
-    return {
-        "status": "ok" if items else "degraded",
-        "source": result.get("source"),
-        "result_count": len(items),
-        "experimental": True,
     }
 
 
@@ -57,8 +44,7 @@ async def run_smoke_checks(
 ) -> Dict[str, Any]:
     probes: Dict[str, Probe] = {
         "ebay": lambda: _probe_ebay(keyword),
-        "xhs": _probe_xhs,
-        "jd": lambda: _probe_jd(keyword),
+        "zhihu": _probe_zhihu,
     }
     results: Dict[str, Any] = {}
     for source in sources:
@@ -90,8 +76,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="EviPick live dependency smoke checks")
     parser.add_argument(
         "--sources",
-        default="ebay,xhs",
-        help="comma-separated sources: ebay,xhs,jd; JD is experimental",
+        default="ebay,zhihu",
+        help="comma-separated sources: ebay,zhihu",
     )
     parser.add_argument("--keyword", default="iPhone 15", help="safe smoke-test query")
     parser.add_argument("--output", help="optional JSON report path")
@@ -102,7 +88,7 @@ def main() -> None:
     )
     args = parser.parse_args()
     sources = list(dict.fromkeys(value.strip().lower() for value in args.sources.split(",") if value.strip()))
-    unsupported = [source for source in sources if source not in {"ebay", "xhs", "jd"}]
+    unsupported = [source for source in sources if source not in {"ebay", "zhihu"}]
     if unsupported:
         parser.error("unsupported sources: %s" % ", ".join(unsupported))
     report = asyncio.run(run_smoke_checks(sources, args.keyword.strip()))

@@ -6,12 +6,12 @@ from dataclasses import dataclass
 from typing import Any, Dict, List
 
 from ..models import Goal
-from ..prompts import XHS_ANALYZER_PROMPT
+from ..prompts import ZHIHU_ANALYZER_PROMPT
 from .models import LLMMessage
 from .providers import BaseLLMProvider
 
 
-XHS_ANALYSIS_SCHEMA: Dict[str, Any] = {
+ZHIHU_ANALYSIS_SCHEMA: Dict[str, Any] = {
     "type": "object",
     "properties": {
         "recommendations": {
@@ -48,7 +48,7 @@ XHS_ANALYSIS_SCHEMA: Dict[str, Any] = {
 
 
 @dataclass(frozen=True)
-class XHSAnalysis:
+class ZhihuAnalysis:
     models: List[Dict[str, Any]]
     summary: str
     candidate_count: int
@@ -62,8 +62,8 @@ class XHSAnalysis:
         }
 
 
-class LLMXHSEvidenceAnalyzer:
-    """根据 Goal 对小红书候选项排序，同时保留来源引用。"""
+class LLMZhihuEvidenceAnalyzer:
+    """根据 Goal 对知乎候选项排序，同时保留来源引用。"""
 
     def __init__(self, provider: BaseLLMProvider, agent_instructions: str = "") -> None:
         self.provider = provider
@@ -75,7 +75,7 @@ class LLMXHSEvidenceAnalyzer:
         notes: List[Dict[str, Any]],
         candidates: List[Dict[str, Any]],
         top_k: int = 3,
-    ) -> XHSAnalysis:
+    ) -> ZhihuAnalysis:
         safe_notes = _safe_notes(notes)
         candidate_by_name = {
             str(item.get("model", "")).strip(): item
@@ -83,7 +83,7 @@ class LLMXHSEvidenceAnalyzer:
             if isinstance(item, dict) and str(item.get("model", "")).strip()
         }
         if not safe_notes or not candidate_by_name:
-            raise ValueError("xhs analysis requires cited notes and model candidates")
+            raise ValueError("zhihu analysis requires cited notes and model candidates")
 
         payload = {
             "goal": {
@@ -103,16 +103,16 @@ class LLMXHSEvidenceAnalyzer:
         messages = [
             LLMMessage(
                 "system",
-                XHS_ANALYZER_PROMPT.render(self.agent_instructions),
+                ZHIHU_ANALYZER_PROMPT.render(self.agent_instructions),
             ),
             LLMMessage("user", json.dumps(payload, ensure_ascii=False, separators=(",", ":"))),
         ]
         data = await self.provider.complete_json(
-            messages, XHS_ANALYSIS_SCHEMA, max_tokens=1500, temperature=0
+            messages, ZHIHU_ANALYSIS_SCHEMA, max_tokens=1500, temperature=0
         )
         raw_recommendations = data.get("recommendations")
         if not isinstance(raw_recommendations, list):
-            raise ValueError("xhs recommendations must be a list")
+            raise ValueError("zhihu recommendations must be a list")
 
         notes_by_id = {item["note_id"]: item for item in safe_notes}
         selected: List[Dict[str, Any]] = []
@@ -161,7 +161,7 @@ class LLMXHSEvidenceAnalyzer:
                     "evidence_urls": [notes_by_id[note_id]["url"] for note_id in cited_ids],
                     "evidence_posts": [
                         {
-                            "title": notes_by_id[note_id]["title"] or "小红书公开笔记",
+                            "title": notes_by_id[note_id]["title"] or "知乎公开回答",
                             "url": notes_by_id[note_id]["url"],
                         }
                         for note_id in cited_ids
@@ -174,13 +174,13 @@ class LLMXHSEvidenceAnalyzer:
             if len(selected) >= payload["top_k"]:
                 break
         if not selected:
-            raise ValueError("llm did not return any valid cited xhs recommendation")
+            raise ValueError("llm did not return any valid cited zhihu recommendation")
         summary_text = data.get("summary")
         if not summary_text and raw_recommendations:
             first = raw_recommendations[0]
             if isinstance(first, dict):
                 summary_text = first.get("summary") or first.get("caveats")
-        return XHSAnalysis(
+        return ZhihuAnalysis(
             selected,
             _text(summary_text, 500),
             len(candidate_by_name),

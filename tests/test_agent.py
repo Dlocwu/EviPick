@@ -63,8 +63,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             }
 
         registry = ToolRegistry()
-        registry.register(ToolSpec("jd_search", "搜索商品", search, ["keyword"]))
-        registry.register(ToolSpec("jd_price_info", "查询价格", prices, ["sku_ids"]))
+        registry.register(ToolSpec("commerce_search", "搜索商品", search, ["keyword"]))
+        registry.register(ToolSpec("commerce_offer_details", "查询价格", prices, ["sku_ids"]))
 
         class RecoveryProvider:
             provider_name = "deepseek"
@@ -81,7 +81,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     "steps": [
                         {
                             "step_id": "search",
-                            "tool": "jd_search",
+                            "tool": "commerce_search",
                             "args_json": json.dumps(
                                 {"keyword": keyword, "price_max": 100000},
                                 ensure_ascii=False,
@@ -92,7 +92,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                         },
                         {
                             "step_id": "prices",
-                            "tool": "jd_price_info",
+                            "tool": "commerce_offer_details",
                             "args_json": json.dumps(
                                 {
                                     "sku_ids": {
@@ -173,82 +173,6 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calls, {"search": 1, "prices": 4})
         self.assertIn("恢复后的降噪蓝牙耳机", result.answer)
 
-    async def test_login_required_stops_loop_without_reviewer_or_replan(self):
-        class LoginRequiredError(RuntimeError):
-            code = "JD_LOGIN_REQUIRED"
-            retryable = False
-
-        async def search(keyword, _idempotency_key="", **kwargs):
-            del keyword, _idempotency_key, kwargs
-            raise LoginRequiredError("JD_LOGIN_REQUIRED")
-
-        async def prices(sku_ids, _idempotency_key=""):
-            del sku_ids, _idempotency_key
-            return {"prices": {}}
-
-        registry = ToolRegistry()
-        registry.register(ToolSpec("jd_search", "搜索商品", search, ["keyword"]))
-        registry.register(ToolSpec("jd_price_info", "查询价格", prices, ["sku_ids"]))
-
-        class Provider:
-            provider_name = "deepseek"
-            model = "test-login-stop"
-
-            def __init__(self):
-                self.calls = 0
-
-            async def complete_json(self, messages, schema, max_tokens=0, temperature=None):
-                self.calls += 1
-                if self.calls == 1:
-                    return {
-                        "intent": "product_recommend",
-                        "confidence": 0.99,
-                        "category": "电脑",
-                        "keyword": "游戏电脑",
-                        "budget_min_cents": None,
-                        "budget_max_cents": 1000000,
-                        "features": ["游戏"],
-                    }
-                if self.calls == 2:
-                    return {
-                        "action": "execute",
-                        "clarification_question": None,
-                        "steps": [
-                            {
-                                "step_id": "search",
-                                "tool": "jd_search",
-                                "args_json": '{"keyword":"游戏电脑","price_max":1000000}',
-                                "depends_on": [],
-                                "sub_question": "搜索候选",
-                                "critical": True,
-                            },
-                            {
-                                "step_id": "prices",
-                                "tool": "jd_price_info",
-                                "args_json": '{"sku_ids":{"$ref":{"step_id":"search","path":"items.*.sku_id"}}}',
-                                "depends_on": ["search"],
-                                "sub_question": "读取价格",
-                                "critical": True,
-                            },
-                        ],
-                    }
-                raise AssertionError("reviewer must not run for JD_LOGIN_REQUIRED")
-
-        provider = Provider()
-        result = await EviPickAgent(
-            registry,
-            llm_provider=provider,
-            data_source="jd_browser_playwright",
-        ).run("预算1万元，推荐游戏电脑", {"jd_access_consent": True})
-
-        self.assertEqual(provider.calls, 2)
-        self.assertFalse(result.verified)
-        self.assertIn("python3 -m evipick_agent.jd_login", result.answer)
-        self.assertEqual(result.trace["agent_loop"][0]["status"], "review_skipped")
-        self.assertEqual(
-            result.trace["agent_loop"][0]["error_codes"], ["JD_LOGIN_REQUIRED"]
-        )
-
     async def test_llm_planner_asks_before_searching_broad_computer_goal(self):
         class ClarifyingProvider:
             provider_name = "deepseek"
@@ -278,15 +202,14 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         result = await EviPickAgent(
             build_mock_registry(),
             llm_provider=ClarifyingProvider(),
-            data_source="jd_browser_playwright",
-        ).run("我要1w块钱预算买电脑，京东")
+            data_source="mock_ebay",
+        ).run("我要1w块钱预算买电脑")
         self.assertEqual(result.trace["route"], "agent_loop")
         self.assertEqual(result.trace["planner"]["action"], "clarify")
         self.assertEqual(result.trace["tools"], [])
         self.assertEqual(result.trace["goal"]["category"], "电脑")
         self.assertEqual(result.trace["goal"]["budget_max_cents"], 1000000)
         self.assertIn("游戏", result.answer)
-        self.assertNotIn("是否允许我打开京东", result.answer)
 
     async def test_llm_goal_semantically_clarifies_incompatible_product_variants(self):
         class RequirementProvider:
@@ -422,7 +345,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     "steps": [
                         {
                             "step_id": "search",
-                            "tool": "jd_search",
+                            "tool": "commerce_search",
                             "args_json": json.dumps({
                                 "keyword": "机械键盘",
                                 "price_max": 150000,
@@ -435,7 +358,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                         },
                         {
                             "step_id": "prices",
-                            "tool": "jd_price_info",
+                            "tool": "commerce_offer_details",
                             "args_json": json.dumps({
                                 "sku_ids": {"$ref": {"step_id": "search", "path": "items.*.sku_id"}}
                             }),
@@ -492,7 +415,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                         "steps": [
                             {
                                 "step_id": "search",
-                                "tool": "jd_search",
+                                "tool": "commerce_search",
                                 "args_json": '{"keyword":"机械键盘","price_max":150000}',
                                 "depends_on": [],
                                 "sub_question": "查询候选",
@@ -500,7 +423,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                             },
                             {
                                 "step_id": "prices",
-                                "tool": "jd_price_info",
+                                "tool": "commerce_offer_details",
                                 "args_json": '{"sku_ids":{"$ref":{"step_id":"search","path":"items.*.sku_id"}}}',
                                 "depends_on": ["search"],
                                 "sub_question": "核验价格",
@@ -587,7 +510,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     "steps": [
                         {
                             "step_id": "search",
-                            "tool": "jd_search",
+                            "tool": "commerce_search",
                             "args_json": json.dumps({
                                 "keyword": keyword,
                                 "price_max": 150000,
@@ -600,7 +523,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                         },
                         {
                             "step_id": "prices",
-                            "tool": "jd_price_info",
+                            "tool": "commerce_offer_details",
                             "args_json": json.dumps({
                                 "sku_ids": {"$ref": {"step_id": "search", "path": "items.*.sku_id"}}
                             }),
@@ -681,7 +604,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     "steps": [
                         {
                             "step_id": "search",
-                            "tool": "jd_search",
+                            "tool": "commerce_search",
                             "args_json": json.dumps({
                                 "keyword": "静音无线机械键盘",
                                 "price_max": 150000,
@@ -694,7 +617,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                         },
                         {
                             "step_id": "prices",
-                            "tool": "jd_price_info",
+                            "tool": "commerce_offer_details",
                             "args_json": json.dumps({
                                 "sku_ids": {"$ref": {"step_id": "search", "path": "items.*.sku_id"}}
                             }),
@@ -770,7 +693,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     "steps": [
                         {
                             "step_id": "search",
-                            "tool": "jd_search",
+                            "tool": "commerce_search",
                             "args_json": json.dumps({
                                 "keyword": "静音无线机械键盘",
                                 "price_max": 150000,
@@ -783,7 +706,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                         },
                         {
                             "step_id": "prices",
-                            "tool": "jd_price_info",
+                            "tool": "commerce_offer_details",
                             "args_json": json.dumps({
                                 "sku_ids": {"$ref": {"step_id": "search", "path": "items.*.sku_id"}}
                             }),
@@ -1057,7 +980,7 @@ class VerifierTests(unittest.TestCase):
         evidence = EvidenceStore()
         evidence.add(
             "search",
-            "jd_search",
+            "commerce_search",
             {"items": [{"sku_id": "1", "current_price_cents": 10000}]},
         )
         verdict = Verifier().check(Answer("当前展示价 ¥100.99"), evidence)
@@ -1066,7 +989,7 @@ class VerifierTests(unittest.TestCase):
 
     def test_blocks_timing_conflict(self):
         evidence = EvidenceStore()
-        evidence.add("timing", "timing_advisor", {"timing_score": "wait"})
+        evidence.add("timing", "commerce_price_history", {"timing_score": "wait"})
         verdict = Verifier().check(
             Answer("时机建议：立即买", TimingScore.BUY_NOW), evidence
         )
@@ -1083,10 +1006,10 @@ class VerifierTests(unittest.TestCase):
             "UNTRACEABLE_TIMING_CONCLUSION",
         )
 
-    def test_blocks_untraceable_xhs_link_and_universal_claim(self):
+    def test_blocks_untraceable_zhihu_link_and_universal_claim(self):
         verdict = Verifier().check(
             Answer(
-                "大家都推荐这款：https://www.xiaohongshu.com/explore/fabricated"
+                "大家都推荐这款：https://www.zhihu.com/question/fabricated"
             ),
             EvidenceStore(),
         )
@@ -1094,31 +1017,31 @@ class VerifierTests(unittest.TestCase):
         self.assertIn("UNSUPPORTED_GENERALIZATION", codes)
         self.assertIn("UNTRACEABLE_SOURCE_URL", codes)
 
-    def test_blocks_untraceable_jd_link(self):
+    def test_blocks_untraceable_ebay_link(self):
         verdict = Verifier().check(
-            Answer("商品链接：https://item.jd.com/123456.html"), EvidenceStore()
+            Answer("商品链接：https://www.ebay.com/itm/123456"), EvidenceStore()
         )
         self.assertFalse(verdict.passed)
         self.assertEqual(verdict.issues[0].code, "UNTRACEABLE_SOURCE_URL")
 
-    def test_accepts_xhs_link_from_evidence(self):
+    def test_accepts_zhihu_link_from_evidence(self):
         evidence = EvidenceStore()
         evidence.add(
-            "xhs_models",
-            "xhs_model_extract",
+            "zhihu_models",
+            "zhihu_model_extract",
             {
                 "models": [
                     {
                         "model": "联想拯救者 Y9000P",
                         "evidence_urls": [
-                            "https://www.xiaohongshu.com/explore/real-note"
+                            "https://www.zhihu.com/question/123456"
                         ],
                     }
                 ]
             },
         )
         verdict = Verifier().check(
-            Answer("代表笔记：https://www.xiaohongshu.com/explore/real-note"),
+            Answer("代表回答：https://www.zhihu.com/question/123456"),
             evidence,
         )
         self.assertTrue(verdict.passed, verdict.issues)

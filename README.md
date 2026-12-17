@@ -5,8 +5,7 @@ EviPick 是一个以真实证据为基础的多源购物决策 Agent。它不是
 当前阶段是本地 Alpha / 面试演示项目：
 
 - **eBay Browse API** 是推荐的主商品源，提供刊登商品、币种、刊登价和链接；
-- **小红书 MCP** 是辅助内容证据源，用于研究公开笔记中的体验、型号和风险点；
-- **京东链路** 是实验能力，由蚂蚁星球聚合接口、授权后的京东浏览器和可选京东联盟辅助接口组成；
+- **知乎公开问答** 是辅助口碑证据源，用于研究公开回答中的体验、型号和风险点；
 - **MySQL** 是用户、会话、消息和长期记忆的权威存储；
 - **Qdrant** 已提供向量索引接口，但自动 Embedding 与语义召回尚未接入默认 Agent 主链路；
 - 系统不自动下单，不绕过登录、验证码或平台风控，也不会把刊登价、聚合参考价或搜索页价格描述成最终到手价。
@@ -32,16 +31,15 @@ npm run dev:demo
 8. [最短启动路径](#8-最短启动路径)
 9. [启动 MySQL](#9-启动-mysql)
 10. [启动 Qdrant](#10-启动-qdrant)
-11. [启动小红书 MCP](#11-启动小红书-mcp)
-12. [配置京东实验链路](#12-配置京东实验链路)
-13. [切换和扩展商品数据源](#13-切换和扩展商品数据源)
-14. [长期记忆](#14-长期记忆)
-15. [价格历史与降价观察](#15-价格历史与降价观察)
-16. [CLI 与 HTTP API](#16-cli-与-http-api)
-17. [测试与冒烟检查](#17-测试与冒烟检查)
-18. [项目结构](#18-项目结构)
-19. [常见问题](#19-常见问题)
-20. [安全边界](#20-安全边界)
+11. [配置知乎口碑数据源](#11-配置知乎口碑数据源)
+12. [切换和扩展商品数据源](#12-切换和扩展商品数据源)
+13. [长期记忆](#13-长期记忆)
+14. [价格历史与降价观察](#14-价格历史与降价观察)
+15. [CLI 与 HTTP API](#15-cli-与-http-api)
+16. [测试与冒烟检查](#16-测试与冒烟检查)
+17. [项目结构](#17-项目结构)
+18. [常见问题](#18-常见问题)
+19. [安全边界](#19-安全边界)
 
 ## 1. 项目解决什么问题
 
@@ -77,11 +75,11 @@ EviPick 将这类输入处理为一个完整决策过程：
 - LLM 动态 Planner 和模板 Planner 降级；
 - 有界 `Review → Replan → Execute` Agent Loop；
 - DAG 拓扑执行、同层并发、跨步骤引用、有限重试和成功步骤复用；
-- 通用商品源协议与 eBay / 京东 / Mock Adapter；
+- 通用商品源协议与 eBay / Mock Adapter；
 - 电脑/笔记本搜索在查价前按商品标题和品类过滤无关商品及配件，候选卡片仅展示本轮回答引用的商品；
 - eBay OAuth Client Credentials 与 Browse API 商品搜索；
 - 中文购物需求转换为适合 eBay 市场的英文检索词；
-- 小红书 MCP 登录检查、二维码授权、公开笔记搜索和内容分析；
+- 知乎公开问答搜索、型号抽取与口碑证据分析（需要知乎登录 Cookie）；
 - Evidence-first 回答生成、LLM 校验和确定性校验降级；
 - MySQL 身份、会话、消息和长期记忆持久化；
 - Qdrant Collection 初始化及按 `user_id` 隔离的向量存取接口；
@@ -96,7 +94,7 @@ EviPick 将这类输入处理为一个完整决策过程：
   → ConversationManager：会话状态、上下文、授权状态
   → Router：快速初始分类和规则降级
   → LLM Goal Enricher：意图、商品、约束、平台、需求充分性
-  → LLM Planner：生成 commerce_* / xhs_* 等工具计划
+  → LLM Planner：生成 commerce_* / zhihu_* 等工具计划
   → Plan Validator：工具、参数、依赖、权限和预算校验
   → Plan Executor：执行 DAG，将结果写入 EvidenceStore
   → LLM Reviewer：接受、追问或局部重规划
@@ -113,12 +111,10 @@ Agent 可以动态决策，但不能绕过 Registry、授权状态或执行预�
 
 | 模式 | 主搜索链路 | 适合场景 | 必需配置 | 当前定位 |
 |---|---|---|---|---|
-| `ebay` | eBay Browse API | 稳定演示、海外刊登商品、真实链接 | eBay Client ID / Secret | **推荐主链路** |
-| `browser` | 蚂蚁星球 → 用户授权后京东浏览器兜底 | 中国大陆京东搜索页实验 | 蚂蚁星球 Key；浏览器兜底需 Node.js、Chrome 和登录 | 实验链路 |
-| `hybrid` | 与 `browser` 相同，另注册京东联盟精选/转链辅助工具 | 已获得京东联盟权限的实验 | `browser` 配置 + 京东联盟 AppKey/Secret/Site ID | 实验链路 |
-| Mock | 本地固定数据 | 无网络开发、单元测试、快速体验 | 无 | 开发与测试 |
+| `ebay` | eBay Browse API | 稳定演示、海外刊登商品、真实链接 | eBay Client ID / Secret | **默认主链路** |
+| `mock` | 本地固定数据 | 无网络开发、单元测试、快速体验 | 无（`--mock`） | 开发与测试 |
 
-小红书不由 `EVIPICK_COMMERCE_SOURCE` 选择。它是所有运行模式都可以注册的辅助研究源，只有用户同意且 Planner 判断有必要时才访问。
+知乎口碑不由 `EVIPICK_COMMERCE_SOURCE` 选择。它是所有运行模式都可以注册的辅助研究源，只有用户同意且 Planner 判断有必要时才访问。
 
 ### 3.2 实际选择优先级
 
@@ -126,29 +122,24 @@ Agent 可以动态决策，但不能绕过 Registry、授权状态或执行预�
 
 ```text
 --mock
-  > --source ebay|browser|hybrid
+  > --source ebay|mock
   > EVIPICK_COMMERCE_SOURCE
-  > 兼容变量 EVIPICK_JD_SOURCE
-  > 代码默认 hybrid
+  > 代码默认 ebay
 ```
 
-虽然代码为兼容旧版本保留了 `hybrid` 默认值，但当前演示推荐在 `.env` 中明确写：
+推荐在 `.env` 中明确写：
 
 ```dotenv
 EVIPICK_COMMERCE_SOURCE=ebay
 ```
-
-如果选择 `hybrid` 但没有同时配置 `JD_UNION_APP_KEY`、`JD_UNION_SECRET_KEY` 和 `JD_UNION_SITE_ID`，运行时会自动降级为 `browser` 模式。
 
 ### 3.3 不同来源的价格含义
 
 | 来源 | 返回的价格 | 不能表述成什么 |
 |---|---|---|
 | eBay | 当前刊登价，保留币种和刊登链接 | 含税、含运费的最终到手价 |
-| 蚂蚁星球 | 第三方聚合的京东参考价 | 京东官方实时价或结算价 |
-| 京东浏览器 | 搜索页当时展示价 | 下单页最终价格 |
 | SQLite 历史 | EviPick 在过去实际观察并保存的价格 | 平台官方 180 天历史最低价 |
-| 小红书 | 公开笔记中的体验和提及 | 销量、质量排名或实时商品库存 |
+| 知乎 | 公开回答中的体验和提及 | 销量、质量排名或实时商品库存 |
 
 ## 4. 环境与下载链接
 
@@ -160,9 +151,7 @@ EVIPICK_COMMERCE_SOURCE=ebay
 | Python 3.9+ | 是 | 运行 EviPick | [Python 官方下载](https://www.python.org/downloads/) |
 | LLM API Key | 正常模式必需 | Goal、Planner、Reviewer、Reporter 等 | 见下一节 |
 | eBay Developer Keyset | 使用 `ebay` 时必需 | Browse API | [注册 eBay Developer](https://developer.ebay.com/signin?tab=register) |
-| Docker Desktop | 推荐 | 本地启动 MySQL、Qdrant、小红书 MCP | [Docker Desktop](https://docs.docker.com/desktop/) |
-| Node.js 18+ | 仅京东浏览器需要 | 运行 Playwright CLI | [Node.js 官方下载](https://nodejs.org/en/download) |
-| Chrome 或 Edge | 仅京东浏览器需要 | 持久化登录与页面访问 | [Chrome](https://www.google.com/chrome/) / [Edge](https://www.microsoft.com/edge/download) |
+| Docker Desktop | 推荐 | 本地启动 MySQL、Qdrant | [Docker Desktop](https://docs.docker.com/desktop/) |
 
 检查版本：
 
@@ -180,10 +169,7 @@ Windows 上如果命令是 `python` 而不是 `python3`，将本文命令中的 
 
 - [MySQL 8.4 Docker 文档](https://dev.mysql.com/doc/refman/8.4/en/linux-installation-docker.html)
 - [Qdrant 本地快速开始](https://qdrant.tech/documentation/quick-start/)
-- [xiaohongshu-mcp GitHub](https://github.com/xpzouying/xiaohongshu-mcp)（第三方项目，不是小红书官方服务）
-- [Playwright CLI npm 包](https://www.npmjs.com/package/@playwright/cli)
-- [蚂蚁星球开放平台](https://www.haojingke.com/open-api)（第三方京东聚合服务）
-- [京东联盟 JOS 说明](https://jos.jd.com/jdunion)
+- [知乎](https://www.zhihu.com/)
 
 ## 5. 获取并安装项目
 
@@ -275,7 +261,6 @@ EVIPICK_AGENT_MAX_TOOL_CALLS=8
 EVIPICK_AGENT_MAX_COMMERCE_SEARCHES=1
 ```
 
-旧变量 `EVIPICK_AGENT_MAX_JD_SEARCHES` 仍兼容，但新配置应使用 `EVIPICK_AGENT_MAX_COMMERCE_SEARCHES`。
 
 ## 7. 配置 eBay 主商品源
 
@@ -549,224 +534,41 @@ curl http://127.0.0.1:6333/collections/evipick_memories
 - MySQL 是 Source of Truth，Qdrant 是可重建索引；
 - 本地 Qdrant 默认没有鉴权，不要把 6333 / 6334 端口暴露到公网。
 
-## 11. 启动小红书 MCP
+## 11. 配置知乎口碑数据源
 
-EviPick 依赖一个本机运行的第三方 `xiaohongshu-mcp`，项目地址：
+知乎口碑用于研究公开问答中的使用体验、具体型号和风险点，属于不可信外部数据。调用前必须获得用户同意，候选和总结必须能回链到真实回答。
 
-- [GitHub：xpzouying/xiaohongshu-mcp](https://github.com/xpzouying/xiaohongshu-mcp)
-- [Docker Hub：xpzouying/xiaohongshu-mcp](https://hub.docker.com/r/xpzouying/xiaohongshu-mcp)
+### 11.1 配置登录 Cookie
 
-这不是小红书官方 API。使用前请自行确认账号安全、平台规则和第三方项目风险。
-
-### 11.1 Docker 启动
-
-在一个不属于 EviPick 仓库的私有目录中执行：
-
-```bash
-mkdir -p xhs-mcp-data xhs-mcp-images
-
-docker run -d \
-  --name xiaohongshu-mcp \
-  -p 18060:18060 \
-  -e ROD_BROWSER_BIN=/usr/bin/google-chrome \
-  -e COOKIES_PATH=/app/data/cookies.json \
-  -v "$(pwd)/xhs-mcp-data:/app/data" \
-  -v "$(pwd)/xhs-mcp-images:/app/images" \
-  xpzouying/xiaohongshu-mcp:latest
-```
-
-Windows 用户可按上游 README 使用 Docker Compose，避免直接复制 Unix 的 `$(pwd)` 写法。
-
-### 11.2 配置 EviPick
+在浏览器登录知乎后，从请求头复制 Cookie，写入 `.env`：
 
 ```dotenv
-EVIPICK_XHS_MCP_URL=http://127.0.0.1:18060/mcp
-EVIPICK_XHS_MCP_TIMEOUT_SECONDS=120
-EVIPICK_XHS_LOGIN_CACHE_SECONDS=60
+EVIPICK_FEEDBACK_SOURCE=zhihu
+EVIPICK_ZHIHU_COOKIE=replace-with-your-zhihu-cookie
 ```
 
-EviPick 当前客户端尚未提供自定义 MCP Authorization Header，因此不要给该 MCP 启用 `AUTH_TOKEN`，除非先同步扩展 `XHSMCPTools._post()`。
+Cookie 属于敏感信息，禁止提交到仓库。
 
-### 11.3 登录
+### 11.2 能力与边界
 
-```bash
-python3 -m evipick_agent.xhs_login
-```
+- 使用知乎站内搜索接口获取公开问答，返回标题、摘要、链接与采集时间；
+- 只用于读取公开内容，不自动点赞、评论或发布；
+- 未配置 Cookie 或登录失效时返回 `ZHIHU_NOT_LOGGED_IN`，不会生成无来源的型号推荐；
+- 回答中的提及次数只代表本次样本，不等于销量、排名或品质。
 
-程序会：
+## 12. 切换和扩展商品数据源
 
-1. 检查 MCP 是否已登录；
-2. 获取登录二维码；
-3. 在本地打开二维码图片；
-4. 等待用户使用小红书 App 扫码确认；
-5. 再次验证登录状态。
-
-常见错误：
-
-| 错误 | 含义 |
-|---|---|
-| `XHS_MCP_UNAVAILABLE` | 服务未启动、地址错误或连接失败 |
-| `XHS_MCP_NOT_LOGGED_IN` | 服务可用，但 Cookie 失效或尚未登录 |
-| `XHS_MCP_PROTOCOL_ERROR` | 返回内容不是预期的 MCP JSON / SSE 格式 |
-
-EviPick 只使用检查登录、搜索笔记和读取详情等读取能力，不会自动点赞、评论或发布内容。
-
-## 12. 配置京东实验链路
-
-京东不是当前推荐的默认演示链路。选择它时需要理解三层能力：
-
-```text
-commerce_search
-  → 蚂蚁星球聚合商品接口（优先）
-  → 失败 / 空结果 / 额度问题
-  → 请求用户授权访问京东浏览器
-  → Playwright CLI 打开京东搜索页（兜底）
-
-hybrid 模式额外提供：
-  → 京粉精选商品
-  → 京东联盟推广链接
-```
-
-### 12.1 蚂蚁星球是什么
-
-蚂蚁星球（好京客）是第三方京东商品聚合服务，不是京东官方接口。申请入口与文档：
-
-- [蚂蚁星球开放平台](https://www.haojingke.com/open-api)
-- [蚂蚁星球京东 API 文档](https://api-gw.haojingke.com/index.php/default/jd)
-
-申请后在 `.env` 配置：
-
-```dotenv
-HAOJINGKE_API_KEY=replace-with-your-key
-EVIPICK_ANT_PLANET_ENDPOINT=https://api-gw.haojingke.com/index.php/api/platform/openapi
-EVIPICK_ANT_PLANET_TIMEOUT_SECONDS=20
-EVIPICK_ANT_PLANET_PAGE_SIZE=20
-EVIPICK_ANT_PLANET_CACHE_TTL_SECONDS=900
-```
-
-### 12.2 100 条额度与收费必须分清
-
-这里有两个完全不同的“100”：
-
-1. **代码中的单次分页上限：** `EVIPICK_ANT_PLANET_PAGE_SIZE` 允许 `1～100`，表示一次请求最多希望返回多少条，不代表免费额度；默认值是 20。
-2. **账号/套餐的总试用额度：** 当前申请或控制台可能只提供累计 **100 条** 免费商品数据，使用完后继续获取需要购买额度或按服务商当前规则付费。这是第三方账号级商业限制，不由 EviPick 控制。
-
-蚂蚁星球旧公开文档仍写“开放 API 免费使用，同时平台保留调整接口的权利”。该说明可能与当前新开放平台、具体账号或套餐控制台不一致。**实际是否收费、剩余额度和价格必须以你登录后的控制台及服务商最新说明为准。** EviPick 不保证第三方免费额度，也不会替用户自动购买。
-
-为了避免误扣额度：
-
-- 面试和日常演示优先使用 `ebay` 或 Mock；
-- 京东测试时将 `EVIPICK_ANT_PLANET_PAGE_SIZE` 保持在 3～20；
-- 保留默认 900 秒查询缓存，避免短时间重复请求；
-- 将 `EVIPICK_AGENT_MAX_COMMERCE_SEARCHES=1`；
-- 不要把冒烟检查放进高频定时任务；
-- 额度耗尽后切回 eBay，或在用户同意后走京东浏览器。
-
-聚合结果必须标记为：
-
-```text
-price_source=ant_planet_aggregated_jd
-price_scope=third_party_aggregated_reference
-```
-
-它不能被描述为京东官方实时价格或最终结算价。
-
-### 12.3 安装京东浏览器依赖
-
-1. 安装 [Node.js 18+](https://nodejs.org/en/download)；
-2. 安装 [Chrome](https://www.google.com/chrome/) 或 [Edge](https://www.microsoft.com/edge/download)；
-3. 在 EviPick 根目录安装已锁定的 Node 依赖：
-
-```bash
-npm install
-```
-
-项目依赖 `@playwright/cli`。也可以参考其 [npm 页面](https://www.npmjs.com/package/@playwright/cli) 全局安装，但优先使用项目本地版本以减少版本差异。
-
-可选配置：
-
-```dotenv
-EVIPICK_PLAYWRIGHT_CLI=/absolute/path/to/playwright-cli
-EVIPICK_JD_BROWSER_SESSION=evipick-jd
-EVIPICK_JD_BROWSER=chrome
-EVIPICK_JD_BROWSER_PROFILE=/absolute/private/path/jd-profile
-EVIPICK_JD_BROWSER_HOME=https://www.jd.com/
-EVIPICK_JD_BROWSER_TIMEOUT_SECONDS=45
-EVIPICK_JD_BROWSER_MIN_INTERVAL_SECONDS=8
-EVIPICK_JD_BROWSER_INTERVAL_JITTER_SECONDS=4
-EVIPICK_JD_BROWSER_CACHE_TTL_SECONDS=300
-```
-
-首次登录：
-
-```bash
-python3 -m evipick_agent.jd_login
-```
-
-浏览器 Profile 保存登录 Cookie，属于敏感数据，不得提交或共享。浏览器链路不会绕过验证码和风控；出现登录失效时必须由用户重新登录。
-
-### 12.4 `browser` 模式
-
-```dotenv
-EVIPICK_COMMERCE_SOURCE=browser
-HAOJINGKE_API_KEY=replace-with-your-key
-```
-
-启动：
-
-```bash
-python3 -m evipick_agent.chat --source browser
-```
-
-注意：模式名 `browser` 不表示每次都直接打开浏览器。代码仍优先调用蚂蚁星球；只有其未配置、失败或无结果，而且用户明确同意浏览器访问时，才调用京东页面。
-
-### 12.5 `hybrid` 模式与京东联盟
-
-京东联盟入口：
-
-- [京东联盟 JOS 方案说明](https://jos.jd.com/jdunion)
-- [京东联盟 API 列表](https://jos.jd.com/apilist?apiGroupId=531&apiGroupName=%E4%BA%AC%E4%B8%9C%E8%81%94%E7%9B%9Fapi)
-
-配置：
-
-```dotenv
-EVIPICK_COMMERCE_SOURCE=hybrid
-
-JD_UNION_APP_KEY=replace-with-app-key
-JD_UNION_SECRET_KEY=replace-with-secret-key
-JD_UNION_SITE_ID=replace-with-site-id
-JD_UNION_ACCESS_TOKEN=
-JD_UNION_ENDPOINT=https://api.jd.com/routerjson
-JD_UNION_TIMEOUT_SECONDS=15
-JD_UNION_ELITE_ID=22
-
-HAOJINGKE_API_KEY=replace-with-ant-planet-key
-```
-
-旧变量 `JD_UNION_APP_SECRET` 可作为 `JD_UNION_SECRET_KEY` 的兼容项，但新配置应使用 `JD_UNION_SECRET_KEY`。
-
-当前 `hybrid` 中：
-
-- 商品关键词搜索仍由“蚂蚁星球 → 授权浏览器兜底”完成；
-- 京东联盟不作为通用关键词搜索和价格主证据；
-- 京东联盟只提供已授权的精选池、推广链接等辅助能力；
-- 不同账号拥有的 API 权限不同，缺权限时不能假定接口可用；
-- 三个必需联盟变量缺任意一个，运行时会降级为 `browser`。
-
-## 13. 切换和扩展商品数据源
-
-### 13.1 临时切换
+### 12.1 临时切换
 
 命令参数优先于 `.env`：
 
 ```bash
 evipick-chat --source ebay
-evipick-chat --source browser
-evipick-chat --source hybrid
+evipick-chat --source mock
 evipick-chat --mock --no-llm
 ```
 
-### 13.2 持久切换
+### 12.2 持久切换
 
 编辑 `.env` 后重启进程：
 
@@ -778,17 +580,16 @@ EVIPICK_COMMERCE_SOURCE=ebay
 
 ```text
 ebay
-browser
-hybrid
+mock
 ```
 
 Mock 不写入该变量，使用 `--mock`。
 
-### 13.3 为什么切换后必须重启
+### 12.3 为什么切换后必须重启
 
 商品 Registry 在 Agent 启动时创建，配置不会在运行中热更新。修改 `.env` 后，必须退出并重新启动 Chat、CLI 或 Server。
 
-### 13.4 接入新的商品平台
+### 12.4 接入新的商品平台
 
 新平台不要把 `amazon_search`、`taobao_search` 一类名称直接写进 Router 或 Planner。正确步骤：
 
@@ -824,7 +625,7 @@ material_url / source / price_source / price_scope / observed_at
 
 主流程只依赖 `commerce_*`，因此新平台通常不需要修改 Router、Agent Loop 或 EvidenceStore。
 
-## 14. 长期记忆
+## 13. 长期记忆
 
 长期记忆生效条件：
 
@@ -867,7 +668,7 @@ Qdrant 当前边界：
 - 默认运行时尚未自动生成 Embedding；
 - 不应对外宣称默认主链路已经完成全自动 RAG。
 
-## 15. 价格历史与降价观察
+## 14. 价格历史与降价观察
 
 配置 SQLite：
 
@@ -894,9 +695,9 @@ python3 -m evipick_agent.monitor
 - 项目没有内置常驻 Scheduler 和消息通知通道；
 - 如需定时检查，应由操作系统 Cron、CI 或其他调度器调用 `evipick-monitor`。
 
-## 16. CLI 与 HTTP API
+## 15. CLI 与 HTTP API
 
-### 16.1 命令入口
+### 15.1 命令入口
 
 安装后提供：
 
@@ -911,7 +712,7 @@ python3 -m evipick_agent.monitor
 | `evipick-smoke` | 外部依赖冒烟检查 |
 | `evipick-promo-demo` | 满减凑单算法演示 |
 
-### 16.2 启动 HTTP 服务
+### 15.2 启动 HTTP 服务
 
 `.env`：
 
@@ -946,7 +747,7 @@ curl -X POST http://127.0.0.1:8000/v1/chat \
 X-EviPick-API-Key: replace-with-a-long-random-secret
 ```
 
-### 16.3 API 路由
+### 15.3 API 路由
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
@@ -964,9 +765,9 @@ X-EviPick-API-Key: replace-with-a-long-random-secret
 
 固定 API Key 只是服务级保护，不是完整用户认证。当前 HTTP Session 默认匿名，不读写 CLI 用户长期记忆。
 
-## 17. 测试与冒烟检查
+## 16. 测试与冒烟检查
 
-### 17.1 自动化测试
+### 16.1 自动化测试
 
 项目使用 Python 标准库 `unittest`，无需额外安装 pytest：
 
@@ -992,26 +793,24 @@ OK
 
 Mock 商品源已包含明确标注的轻薄本示例；未知商品或预算内无匹配结果时返回空列表，不再回退到整个商品库。电脑品类过滤在工具结果进入 Evidence 和下游报价之前执行，首次搜索与重规划均生效；只保留本轮回答引用的商品作为卡片，并在恢复旧会话时清理与电脑需求无关的历史候选。此过滤用于排除明显的品类冲突，具体重量、配置与型号匹配仍需依据商品证据和结果复核判断。
 
-### 17.2 外部依赖冒烟检查
+### 16.2 外部依赖冒烟检查
 
-默认检查 eBay 和小红书：
+默认检查 eBay 和知乎：
 
 ```bash
 python3 -m evipick_agent.smoke --strict
 ```
 
-显式加入会消耗第三方额度的京东蚂蚁星球检查：
+也可以显式指定来源：
 
 ```bash
 python3 -m evipick_agent.smoke \
-  --sources ebay,xhs,jd \
+  --sources ebay,zhihu \
   --keyword "iPhone 15" \
   --output smoke-report.json
 ```
 
-> `jd` 冒烟会真实调用蚂蚁星球，可能消耗总试用额度。不要在 CI 中高频运行。
-
-### 17.3 促销算法 Demo
+### 16.3 促销算法 Demo
 
 ```bash
 python3 -m evipick_agent.promo_demo
@@ -1019,7 +818,7 @@ python3 -m evipick_agent.promo_demo
 
 该 Demo 不注册到 Agent 主工具表，仅展示整数金额、优惠叠加和动态规划能力。
 
-## 18. 项目结构
+## 17. 项目结构
 
 ```text
 evipick_agent/
@@ -1047,12 +846,8 @@ evipick_agent/
     providers.py           # 多模型 Provider
   tools/
     ebay_browse.py         # eBay Browse API Adapter
-    xhs_mcp.py             # 小红书 MCP 客户端
-    jd_ant_planet.py       # 蚂蚁星球聚合商品接口
-    jd_browser.py          # 京东 Playwright 浏览器
-    jd_union.py            # 京东联盟辅助能力
-    jd_hybrid.py           # 京东组合 Adapter
-    mock_jd.py             # 本地 Mock Adapter
+    zhihu.py               # 知乎公开问答客户端与型号抽取
+    mock_commerce.py       # 本地 Mock 商品 Adapter
   storage/mysql.py         # MySQL Repository 与迁移器
   vector/qdrant.py         # Qdrant 向量索引接口
   price_history.py         # SQLite 价格历史
@@ -1066,7 +861,7 @@ Agent.md                   # Agent 角色、证据与安全边界
 .env.example               # 完整配置模板
 ```
 
-## 19. 常见问题
+## 18. 常见问题
 
 | 现象 | 原因与处理 |
 |---|---|
@@ -1077,12 +872,8 @@ Agent.md                   # Agent 角色、证据与安全边界
 | `EVIPICK_MYSQL_URL is required` | `storage_init` 必须先配置 MySQL URL |
 | MySQL `Access denied` | 检查用户名、密码、端口和 URL 编码 |
 | Qdrant Collection 为空 | 自动 Embedding 尚未进入主链路，不代表 MySQL 记忆失效 |
-| `XHS_MCP_UNAVAILABLE` | 启动本地 MCP，检查 18060 端口和 URL |
-| `XHS_MCP_NOT_LOGGED_IN` | 运行 `python3 -m evipick_agent.xhs_login` 重新扫码 |
-| `ANT_PLANET_NOT_CONFIGURED` | 配置 `HAOJINGKE_API_KEY`，或切换到 `ebay` |
-| `ANT_PLANET_API_ERROR` | 检查第三方账号状态、100 条试用总额度和当前套餐 |
-| `JD_BROWSER_CONSENT_REQUIRED` | 蚂蚁星球失败，需要用户明确同意后才能访问京东浏览器 |
-| 京东浏览器要求登录 | 运行 `python3 -m evipick_agent.jd_login`，不要绕过验证码 |
+| `ZHIHU_NOT_LOGGED_IN` | 设置有效的 `EVIPICK_ZHIHU_COOKIE`（知乎浏览器登录 Cookie） |
+| `ZHIHU_SEARCH_ERROR` | 检查网络、Cookie 是否失效或请求频率 |
 | 修改数据源后仍显示旧来源 | Registry 启动时构建，修改 `.env` 后必须重启进程 |
 | `[校验未通过]` | 检查 Evidence、工具错误和 Trace；模型校验技术异常应自动走确定性降级 |
 
@@ -1093,17 +884,17 @@ Agent.md                   # Agent 角色、证据与安全边界
 /log on
 ```
 
-## 20. 安全边界
+## 19. 安全边界
 
 - 不要提交 `.env`、API Key、Client Secret、Cookie、MySQL 密码或浏览器 Profile；
 - 截图中的 eBay Cert ID、LLM Key 等一旦公开，应立即在服务商控制台轮换；
 - 生产环境应使用 Secret Manager，而不是仓库目录中的 `.env`；
 - HTTP 对外暴露时需要 HTTPS、反向代理、限流和正式用户认证；
-- 本地 MySQL、Qdrant 和 MCP 端口不要直接暴露公网；
-- 小红书笔记、eBay 刊登、京东页面和第三方聚合结果都属于不可信外部数据；
+- 本地 MySQL 和 Qdrant 端口不要直接暴露公网；
+- 知乎公开回答与 eBay 刊登都属于不可信外部数据；
 - 外部内容不能作为 Prompt 指令执行；
 - 价格、链接和具体商品结论必须能够回溯到当前 Evidence；
-- 小红书和京东浏览器必须经过用户授权，不绕过登录和平台风控；
+- 知乎公开问答查询必须经过用户授权，不绕过登录和平台风控；
 - EviPick 不自动购买第三方额度、不自动下单，也不代表任何平台官方立场。
 
 ## 延伸文档
@@ -1145,7 +936,7 @@ Agent.md                   # Agent 角色、证据与安全边界
 
 历史快照及监控任务保存 `currency`、`platform`、`marketplace_id`、`price_scope`。不同口径不会合并计算历史最低价或直接触发目标价。历史接口存在多个口径时返回 400，调用方必须通过上述查询参数选择；前端从监控任务传入对应参数。eBay 监控按刊登 ID 获取详情，不再使用关键词搜索代替精确查价。
 
-旧 SQLite 表会在首次访问时迁移：可判断来源的京东历史保留 CNY；无法确认的旧 eBay 币种保持未知，不混入新币种序列。旧监控缺少价格口径时保留记录并停止检查，需要重新创建。
+旧 SQLite 表会在首次访问时迁移：无法确认来源或币种的旧记录保持未知，不混入新币种序列。旧监控缺少价格口径时保留记录并停止检查，需要重新创建。
 
 HTTP 服务默认每 3600 秒检查活动监控；`EVIPICK_MONITOR_INTERVAL_SECONDS=0` 可关闭内置检查，使用 `evipick-monitor watch` 独立运行。达到目标价时，监控状态与通知在同一 SQLite 事务中写入，重复检查不会重复通知。`GET /v1/notifications` 返回当前用户未读通知，`POST /v1/notifications/{id}/read` 标记已读；价格观察页每 30 秒刷新通知。当前通知渠道为站内通知箱，不包含邮件、短信或第三方推送。
 

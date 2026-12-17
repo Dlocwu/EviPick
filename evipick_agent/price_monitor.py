@@ -19,8 +19,8 @@ class PriceMonitorStore:
 
     def create(self, sku_id: str, title: str, target_price_cents: int,
                current_price_cents: int, material_url: Optional[str] = None,
-               currency: str = "CNY", platform: str = "jd", marketplace_id: str = "",
-               price_scope: str = "reference_price", user_id: str = "") -> Dict[str, Any]:
+               currency: str = "CNY", platform: str = "ebay", marketplace_id: str = "",
+               price_scope: str = "listing_price_excludes_shipping_and_checkout_adjustments", user_id: str = "") -> Dict[str, Any]:
         sku_id = str(sku_id).strip()
         if not sku_id:
             raise ValueError("sku_id is required")

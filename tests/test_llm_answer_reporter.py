@@ -15,7 +15,7 @@ class FakeAnswerProvider:
     async def complete_json(self, messages, schema, max_tokens=0, temperature=None):
         self.messages = messages
         return {
-            "answer": "推荐候选 A，京东搜索页展示价为 ¥99.00。",
+            "answer": "推荐候选 A，eBay 刊登价为 ¥99.00。",
             "timing_conclusion": None,
         }
 
@@ -26,14 +26,14 @@ class AnswerReporterTests(unittest.IsolatedAsyncioTestCase):
         evidence = EvidenceStore()
         evidence.add(
             "search",
-            "jd_search",
+            "commerce_search",
             {
                 "items": [
                     {
                         "sku_id": "1",
                         "title": "候选 A",
                         "current_price_cents": 9900,
-                        "material_url": "https://item.jd.com/1.html",
+                        "material_url": "https://www.ebay.com/itm/1",
                     }
                 ]
             },
@@ -53,7 +53,7 @@ class AnswerReporterTests(unittest.IsolatedAsyncioTestCase):
                 return {"answer": "建议等待。", "timing_conclusion": "wait"}
 
         evidence = EvidenceStore()
-        evidence.add("timing", "timing_advisor", {"timing_score": "wait"})
+        evidence.add("timing", "commerce_price_history", {"timing_score": "wait"})
         answer = await LLMAnswerReporter(TimingProvider()).create(
             Goal("现在买吗", Intent.TIMING_ADVICE), evidence
         )
@@ -64,7 +64,7 @@ class AnswerReporterTests(unittest.IsolatedAsyncioTestCase):
         evidence = EvidenceStore()
         evidence.add(
             "search",
-            "jd_search",
+            "commerce_search",
             {"items": [{"sku_id": "1", "title": "候选 A", "current_price_cents": 9900}]},
         )
         persona = {
@@ -92,7 +92,7 @@ class AnswerReporterTests(unittest.IsolatedAsyncioTestCase):
     async def test_no_persona_keeps_prompt_unchanged(self):
         provider = FakeAnswerProvider()
         evidence = EvidenceStore()
-        evidence.add("search", "jd_search", {"items": []})
+        evidence.add("search", "commerce_search", {"items": []})
         await LLMAnswerReporter(provider).create(
             Goal("推荐耳机", Intent.PRODUCT_RECOMMEND, category="耳机"),
             evidence,

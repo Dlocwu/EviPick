@@ -49,7 +49,7 @@ class _PersonaStubRouter:
 
 
 class _PersonaStubAgent:
-    data_source = "mock_jd"
+    data_source = "mock_ebay"
 
     def __init__(self, answer_source=None):
         self.router = _PersonaStubRouter()
@@ -101,13 +101,13 @@ async def evaluate(cases):
                         retryable=False
                     async def unavailable(**kwargs): raise SourceFailure('fixture source unavailable')
                     registry.get('commerce_search').handler=unavailable
-                    response=await EviPickAgent(registry,data_source='mock_jd').run(case['message'])
+                    response=await EviPickAgent(registry,data_source='mock_ebay').run(case['message'])
                     assert not response.verified and response.trace['execution_errors']
                     assert not response.trace['recommendations']
                     assert not any(marker in response.answer for marker in ('¥','USD','销量第一'))
                     tool_calls=len(response.trace.get('execution',{}).get('executed_steps',[]))
                 elif case['kind']=='conversation':
-                    agent=EviPickAgent(build_mock_registry(monitor_db_path=str(Path(temp)/(case['id']+'.sqlite'))),data_source='mock_jd')
+                    agent=EviPickAgent(build_mock_registry(monitor_db_path=str(Path(temp)/(case['id']+'.sqlite'))),data_source='mock_ebay')
                     manager=ConversationManager(agent)
                     sid=None
                     for message in case['messages']:

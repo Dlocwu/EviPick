@@ -102,16 +102,16 @@ class LLMPlanner:
         goal: Goal,
         registry: ToolRegistry,
         allowed_tools: Sequence[str],
-        xhs_consent: Optional[bool] = False,
-        xhs_models: Optional[List[Dict[str, Any]]] = None,
+        zhihu_consent: Optional[bool] = False,
+        zhihu_models: Optional[List[Dict[str, Any]]] = None,
         commerce_confirmation: Optional[bool] = None,
         execution_feedback: Optional[Dict[str, Any]] = None,
         memory_context: Optional[List[Dict[str, Any]]] = None,
     ) -> PlanningOutcome:
         fallback_plan = self.fallback.create(
             goal,
-            xhs_consent=xhs_consent,
-            xhs_models=xhs_models,
+            zhihu_consent=zhihu_consent,
+            zhihu_models=zhihu_models,
             commerce_confirmation=commerce_confirmation,
         )
         available = [
@@ -137,8 +137,8 @@ class LLMPlanner:
                         previous_plan,
                         violations,
                         execution_feedback,
-                        xhs_consent,
-                        xhs_models or [],
+                        zhihu_consent,
+                        zhihu_models or [],
                         commerce_confirmation,
                         memory_context or [],
                     ),
@@ -181,8 +181,8 @@ class LLMPlanner:
                 _decision_contract_violations(
                     plan,
                     goal,
-                    xhs_consent=xhs_consent,
-                    xhs_models=xhs_models or [],
+                    zhihu_consent=zhihu_consent,
+                    zhihu_models=zhihu_models or [],
                     commerce_confirmation=commerce_confirmation,
                 )
             )
@@ -220,8 +220,8 @@ class LLMPlanner:
         previous_plan: Optional[Dict[str, Any]],
         violations: Sequence[Violation],
         execution_feedback: Optional[Dict[str, Any]],
-        xhs_consent: Optional[bool],
-        xhs_models: List[Dict[str, Any]],
+        zhihu_consent: Optional[bool],
+        zhihu_models: List[Dict[str, Any]],
         commerce_confirmation: Optional[bool],
         memory_context: List[Dict[str, Any]],
     ) -> List[LLMMessage]:
@@ -239,9 +239,9 @@ class LLMPlanner:
                     "max_items": spec.max_items,
                 }
             )
-        if xhs_consent is True and not xhs_models:
+        if zhihu_consent is True and not zhihu_models:
             stage_instruction = PLANNER_STAGE_PUBLIC_FEEDBACK
-        elif xhs_models and commerce_confirmation is True:
+        elif zhihu_models and commerce_confirmation is True:
             stage_instruction = PLANNER_STAGE_COMMERCE_CONFIRMED
         else:
             stage_instruction = PLANNER_STAGE_DEFAULT
@@ -265,8 +265,8 @@ class LLMPlanner:
             },
             "available_tools": contracts,
             "workflow_context": {
-                "xhs_consent": xhs_consent,
-                "xhs_models": xhs_models or [],
+                "zhihu_consent": zhihu_consent,
+                "zhihu_models": zhihu_models or [],
                 "commerce_confirmation": commerce_confirmation,
                 "user_memories": memory_context,
             },
@@ -388,57 +388,57 @@ def _encode_refs(value: Any) -> Any:
 def _decision_contract_violations(
     plan: Plan,
     goal: Goal,
-    xhs_consent: Optional[bool] = False,
-    xhs_models: Optional[List[Dict[str, Any]]] = None,
+    zhihu_consent: Optional[bool] = False,
+    zhihu_models: Optional[List[Dict[str, Any]]] = None,
     commerce_confirmation: Optional[bool] = None,
 ) -> List[Violation]:
     if goal.intent != Intent.PRODUCT_RECOMMEND:
         return []
-    if xhs_consent is True and not xhs_models:
-        search = [step for step in plan.steps if step.tool == "xhs_search_feeds"]
+    if zhihu_consent is True and not zhihu_models:
+        search = [step for step in plan.steps if step.tool == "zhihu_search_feeds"]
         extract = [
             step
             for step in plan.steps
-            if step.tool in {"xhs_model_extract", "xhs_product_review"}
+            if step.tool in {"zhihu_model_extract", "zhihu_product_review"}
         ]
         issues: List[Violation] = []
         if not search:
-            issues.append(Violation("MISSING_XHS_SEARCH"))
-        elif not any(step.step_id == "xhs_search" for step in search):
-            issues.append(Violation("NONSTANDARD_OUTPUT_SLOT", search[0].step_id, "xhs_search"))
+            issues.append(Violation("MISSING_ZHIHU_SEARCH"))
+        elif not any(step.step_id == "zhihu_search" for step in search):
+            issues.append(Violation("NONSTANDARD_OUTPUT_SLOT", search[0].step_id, "zhihu_search"))
         elif any(not step.critical for step in search):
-            issues.append(Violation("REQUIRED_STEP_NOT_CRITICAL", "xhs_search"))
+            issues.append(Violation("REQUIRED_STEP_NOT_CRITICAL", "zhihu_search"))
         if not extract:
-            issues.append(Violation("MISSING_XHS_MODEL_EXTRACTION"))
-        elif not any(step.step_id == "xhs_models" for step in extract):
-            issues.append(Violation("NONSTANDARD_OUTPUT_SLOT", extract[0].step_id, "xhs_models"))
+            issues.append(Violation("MISSING_ZHIHU_MODEL_EXTRACTION"))
+        elif not any(step.step_id == "zhihu_models" for step in extract):
+            issues.append(Violation("NONSTANDARD_OUTPUT_SLOT", extract[0].step_id, "zhihu_models"))
         elif any(not step.critical for step in extract):
-            issues.append(Violation("REQUIRED_STEP_NOT_CRITICAL", "xhs_models"))
+            issues.append(Violation("REQUIRED_STEP_NOT_CRITICAL", "zhihu_models"))
         for step in extract:
             notes_ref = step.args.get("notes")
             if not (
                 isinstance(notes_ref, Ref)
-                and notes_ref.step_id == "xhs_search"
+                and notes_ref.step_id == "zhihu_search"
                 and notes_ref.path == "items"
-                and "xhs_search" in step.depends_on
+                and "zhihu_search" in step.depends_on
             ):
                 issues.append(
                     Violation(
-                        "INVALID_XHS_NOTES_SOURCE",
+                        "INVALID_ZHIHU_NOTES_SOURCE",
                         step.step_id,
-                        "notes must reference xhs_search.items",
+                        "notes must reference zhihu_search.items",
                     )
                 )
         if (
             "指定商品口碑复查" in goal.features
             and extract
-            and not any(step.tool == "xhs_product_review" for step in extract)
+            and not any(step.tool == "zhihu_product_review" for step in extract)
         ):
-            issues.append(Violation("MISSING_XHS_PRODUCT_REVIEW", "xhs_models"))
+            issues.append(Violation("MISSING_ZHIHU_PRODUCT_REVIEW", "zhihu_models"))
         if any(step.tool in {COMMERCE_SEARCH, COMMERCE_SEARCH_MODELS} for step in plan.steps):
             issues.append(Violation("COMMERCE_BEFORE_USER_CONFIRMATION"))
         return issues
-    if xhs_models and commerce_confirmation is not True:
+    if zhihu_models and commerce_confirmation is not True:
         return [Violation("COMMERCE_CONFIRMATION_REQUIRED")] if plan.steps else []
     candidate_tools = {COMMERCE_SEARCH, COMMERCE_SEARCH_MODELS}
     candidates = [step for step in plan.steps if step.tool in candidate_tools]

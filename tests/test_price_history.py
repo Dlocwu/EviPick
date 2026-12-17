@@ -89,21 +89,21 @@ class PriceHistoryStoreTests(unittest.TestCase):
             store.record_items(
                 [item],
                 self.yesterday + "T10:00:00+08:00",
-                source="jd_search_page",
+                source="commerce_search_page",
             )
             item["current_price_cents"] = 5000
             store.record_items(
                 [item],
                 self.today + "T10:00:00+08:00",
-                source="jd_union",
+                source="other_source",
             )
 
             summary = store.summaries(
                 {"1001": 10000},
-                source="jd_search_page",
+                source="commerce_search_page",
             )["1001"]
             self.assertEqual(summary["history_sample_count"], 1)
-            self.assertEqual(summary["history_sources"], ["jd_search_page"])
+            self.assertEqual(summary["history_sources"], ["commerce_search_page"])
             self.assertIsNone(summary["lowest_price_cents"])
 
     def test_existing_database_is_migrated_with_source_provenance(self):
@@ -126,7 +126,7 @@ class PriceHistoryStoreTests(unittest.TestCase):
                     ("1001", self.today + "T10:00:00+08:00", 9999, "旧数据"),
                 )
             history = PriceHistoryStore(path).history("1001")
-            self.assertEqual(history["points"][0]["sources"], ["jd_browser"])
+            self.assertEqual(history["points"][0]["sources"], ["ebay_browse_api"])
 
 
 if __name__ == "__main__":

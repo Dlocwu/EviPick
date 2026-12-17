@@ -9,8 +9,6 @@ from typing import Callable, Optional
 from .agent import build_runtime_agent
 from .conversation import ConversationManager
 from .env import load_dotenv
-from .jd_login import has_saved_login_state, run_login_flow
-from .xhs_login import run_xhs_login_flow
 from .identity import CLIIdentity, bind_cli_identity, resolve_cli_identity
 from .observability import configure_logging, logger, safe_error, set_verbose
 from .storage.mysql import MySQLIdentityRepository, MySQLSessionRepository
@@ -64,29 +62,6 @@ async def run_repl(
                 set_verbose(False)
             continue
         try:
-            if manager.should_launch_xhs_login(session_id, message):
-                output_fn("\nEviPick > 好的，我现在获取并打开小红书登录二维码。")
-                try:
-                    # 登录助手会为 MCP 调用创建短生命周期事件循环，并等待终端输入。
-                    # 应在当前 REPL 的 asyncio 循环之外运行，避免嵌套调用 asyncio.run()。
-                    await asyncio.to_thread(
-                        run_xhs_login_flow,
-                        input_fn=input_fn,
-                        output_fn=output_fn,
-                    )
-                except Exception as exc:
-                    output_fn("\n[小红书登录失败] %s\n" % safe_error(exc))
-                    continue
-            if manager.should_launch_jd_login(session_id, message):
-                if has_saved_login_state():
-                    output_fn("\nEviPick > 检测到已保存的京东登录态，将直接在后台查询。")
-                else:
-                    output_fn("\nEviPick > 好的，我现在打开 EviPick 专用京东大陆站登录窗口。")
-                    try:
-                        run_login_flow(input_fn=input_fn, output_fn=output_fn)
-                    except Exception as exc:
-                        output_fn("\n[京东登录窗口打开失败] %s\n" % safe_error(exc))
-                        continue
             result = await manager.chat(
                 message,
                 session_id,
@@ -176,7 +151,7 @@ def main() -> None:
     load_dotenv()
     parser = argparse.ArgumentParser(description="EviPick interactive multi-turn CLI")
     parser.add_argument("--mock", action="store_true", help="使用本地 Mock 商品数据")
-    parser.add_argument("--source", "--jd-source", dest="jd_source", choices=["ebay", "hybrid", "browser"], help="覆盖 EVIPICK_COMMERCE_SOURCE")
+    parser.add_argument("--source", dest="commerce_source", choices=["ebay", "mock"], help="覆盖 EVIPICK_COMMERCE_SOURCE")
     llm_group = parser.add_mutually_exclusive_group()
     llm_group.add_argument("--llm", dest="use_llm", action="store_true", help="启用 LLM（默认行为，保留该参数用于兼容）")
     llm_group.add_argument("--no-llm", dest="use_llm", action="store_false", help="关闭 LLM，仅用规则降级")
@@ -194,7 +169,7 @@ def main() -> None:
     agent = build_runtime_agent(
         use_llm=use_llm,
         use_mock=args.mock,
-        jd_source=args.jd_source,
+        commerce_source=args.commerce_source,
     )
     mysql_url = os.environ.get("EVIPICK_MYSQL_URL", "").strip()
     identity = resolve_cli_identity(args.profile)

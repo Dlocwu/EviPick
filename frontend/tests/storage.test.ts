@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Conversation } from '../src/types';
 import { loadConversations, saveConversations } from '../src/lib/storage';
 
-const conversation: Conversation = { id: 'local-1', mode: 'api', dataSource: 'mock_jd', sessionId: 'a'.repeat(32), title: '耳机研究',
+const conversation: Conversation = { id: 'local-1', mode: 'api', dataSource: 'mock_ebay', sessionId: 'a'.repeat(32), title: '耳机研究',
   createdAt: '2026-10-08T00:00:00Z', updatedAt: '2026-10-08T00:00:00Z', phase: 'idle',
   turns: [{ id: 'turn-1', user: '预算1000元的耳机', createdAt: '2026-10-08T00:00:00Z', status: 'pending' }] };
 function memory() { let value = ''; return { setItem: (_key: string, text: string) => { value = text; }, getItem: () => value }; }
@@ -13,7 +13,7 @@ describe('local session recovery', () => {
     expect(loaded.turns[0].status).toBe('interrupted'); expect(loaded.sessionId).toBe(conversation.sessionId); expect(loaded.turns[0].user).toBe(conversation.turns[0].user);
   });
   it('retains the mock provenance when service configuration changes', () => {
-    const storage = memory(); saveConversations([conversation], storage); expect(loadConversations(storage)[0].dataSource).toBe('mock_jd');
+    const storage = memory(); saveConversations([conversation], storage); expect(loadConversations(storage)[0].dataSource).toBe('mock_ebay');
   });
   it('keeps live and demo records separate', () => {
     const storage = memory(); saveConversations([conversation, { ...conversation, id: 'demo-1', mode: 'demo' }], storage);

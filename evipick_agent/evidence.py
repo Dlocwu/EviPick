@@ -25,7 +25,7 @@ class EvidenceStore:
     def from_context(
         cls,
         memory_context: Optional[List[Dict[str, Any]]] = None,
-        xhs_models: Optional[List[Dict[str, Any]]] = None,
+        zhihu_models: Optional[List[Dict[str, Any]]] = None,
     ) -> "EvidenceStore":
         """创建仅包含可复用对话上下文的新证据库。"""
         evidence = cls()
@@ -35,11 +35,11 @@ class EvidenceStore:
                 "memory_recall",
                 {"items": memory_context, "source": "user_long_term_memory"},
             )
-        if xhs_models:
+        if zhihu_models:
             evidence.add(
-                "xhs_models",
-                "xhs_model_extract",
-                {"models": xhs_models, "source": "conversation_context"},
+                "zhihu_models",
+                "zhihu_model_extract",
+                {"models": zhihu_models, "source": "conversation_context"},
             )
         return evidence
 
@@ -261,7 +261,7 @@ class EvidenceStore:
                         if isinstance(info, dict)
                     },
                 }
-            elif tool == "xhs_search_feeds":
+            elif tool == "zhihu_search_feeds":
                 result[step_id] = {
                     "tool": tool,
                     "untrusted_user_generated_content": True,
@@ -276,7 +276,7 @@ class EvidenceStore:
                     ],
                     "total": data.get("total", len(data.get("items", []))),
                 }
-            elif tool in {"xhs_model_extract", "xhs_product_review"}:
+            elif tool in {"zhihu_model_extract", "zhihu_product_review"}:
                 result[step_id] = {
                     "tool": tool,
                     "analysis_source": data.get("analysis_source", "mention_frequency"),

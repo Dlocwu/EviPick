@@ -61,15 +61,15 @@ class LocalReplanExecutorTests(unittest.IsolatedAsyncioTestCase):
             }
 
         registry = ToolRegistry()
-        registry.register(ToolSpec("jd_search", "search", search, ["keyword"]))
-        registry.register(ToolSpec("jd_price_info", "prices", prices, ["sku_ids"]))
+        registry.register(ToolSpec("commerce_search", "search", search, ["keyword"]))
+        registry.register(ToolSpec("commerce_offer_details", "prices", prices, ["sku_ids"]))
         executor = PlanExecutor(registry, max_retries=0)
         plan = Plan(
             [
-                PlanStep("search", "jd_search", {"keyword": "耳机"}, [], "搜索"),
+                PlanStep("search", "commerce_search", {"keyword": "耳机"}, [], "搜索"),
                 PlanStep(
                     "prices",
-                    "jd_price_info",
+                    "commerce_offer_details",
                     {"sku_ids": Ref("search", "items.*.sku_id")},
                     ["search"],
                     "价格",
@@ -110,17 +110,17 @@ class LocalReplanExecutorTests(unittest.IsolatedAsyncioTestCase):
             return {"prices": {sku_id: {"current_price_cents": 10000} for sku_id in sku_ids}}
 
         registry = ToolRegistry()
-        registry.register(ToolSpec("jd_search", "search", search, ["keyword"]))
-        registry.register(ToolSpec("jd_price_info", "prices", prices, ["sku_ids"]))
+        registry.register(ToolSpec("commerce_search", "search", search, ["keyword"]))
+        registry.register(ToolSpec("commerce_offer_details", "prices", prices, ["sku_ids"]))
         executor = PlanExecutor(registry, max_retries=0)
 
         def make_plan(keyword):
             return Plan(
                 [
-                    PlanStep("search", "jd_search", {"keyword": keyword}, [], "搜索"),
+                    PlanStep("search", "commerce_search", {"keyword": keyword}, [], "搜索"),
                     PlanStep(
                         "prices",
-                        "jd_price_info",
+                        "commerce_offer_details",
                         {"sku_ids": Ref("search", "items.*.sku_id")},
                         ["search"],
                         "价格",

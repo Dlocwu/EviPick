@@ -13,7 +13,7 @@ export function Candidates({ reply, mock, onEvidence, onModel, onCompare, onFoll
   onCompare: (candidates: Candidate[]) => void; onFollowup: (text: string) => void; disabled: boolean;
 }) {
   return <>
-    {!!reply.models.length && <section className="research-results"><div className="results-label"><strong>公开笔记中的候选</strong><span>内容样本，不代表销量排名</span></div>
+    {!!reply.models.length && <section className="research-results"><div className="results-label"><strong>公开问答中的候选</strong><span>内容样本，不代表销量排名</span></div>
       {reply.models.map((model, index) => <article className="model-row" key={model.model}><span className="rank">0{index + 1}</span><div><h3>{model.model}</h3>
         {model.fitReason && <p>{model.fitReason}</p>}{!!model.pros.length && <p>体验要点：{model.pros.join('、')}</p>}{!!model.cons.length && <p>需要留意：{model.cons.join('、')}</p>}
         <button className="text-button" onClick={() => onModel(model)}>查看 {model.urls.length} 条引用<Icon name="arrow" /></button></div></article>)}

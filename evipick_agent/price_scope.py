@@ -5,15 +5,12 @@ import re
 FIELDS = ("currency", "platform", "marketplace_id", "price_scope")
 
 def price_context(item: Mapping[str, Any], source: str = "", **overrides: Any) -> Dict[str, str]:
-    jd = source.startswith(("jd_", "mock_jd", "ant_planet"))
-    ebay = source == "ebay_browse_api"
+    ebay = source in {"ebay_browse_api", "mock_ebay"}
     defaults = {
-        "currency": "CNY" if jd else "",
-        "platform": "ebay" if ebay else ("jd" if jd else ""),
+        "currency": "",
+        "platform": "ebay" if ebay else "",
         "marketplace_id": "",
-        "price_scope": ("listing_price_excludes_shipping_and_checkout_adjustments" if ebay else
-                        "search_page_display_price" if source in {"jd_browser", "jd_search_page"} else
-                        "reference_price" if jd else ""),
+        "price_scope": "listing_price_excludes_shipping_and_checkout_adjustments" if ebay else "",
     }
     result = {key: str(overrides.get(key, item.get(key)) or defaults[key]).strip() for key in FIELDS}
     result["currency"] = result["currency"].upper()

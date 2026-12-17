@@ -8,7 +8,7 @@ import uuid
 from dataclasses import replace
 from typing import Any, Dict, Optional
 
-from .commerce import COMMERCE_OFFER_DETAILS, COMMERCE_SEARCH, COMMERCE_SEARCH_TOOLS, migrate_legacy_registry
+from .commerce import COMMERCE_OFFER_DETAILS, COMMERCE_SEARCH, COMMERCE_SEARCH_TOOLS
 from .evidence import EvidenceStore
 from .env import load_dotenv
 from .agent_loop import run_agent_loop
@@ -23,23 +23,21 @@ from .llm.memory_extractor import LLMMemoryExtractor
 from .llm.planner import LLMPlanner, PlanningOutcome
 from .llm.reviewer import LLMDecisionReviewer
 from .llm.response_verifier import LLMResponseVerifier
-from .llm.xhs_analyzer import LLMXHSEvidenceAnalyzer
+from .llm.zhihu_analyzer import LLMZhihuEvidenceAnalyzer
 from .llm.providers import BaseLLMProvider
 from .memory import MemoryRecord, MemoryRepository
 from .models import AgentResponse, Answer, Goal, Intent, Issue, Plan, Verdict, Violation
 from .observability import compact, logger, safe_error, sanitize_text
-from .planner import TemplatePlanner, allow_browser_fallback, validate_plan
+from .planner import TemplatePlanner, validate_plan
 from .prompting import load_agent_instructions
 from .registry import ToolRegistry
 from .relevance import filter_search_result
 from .reporter import DeterministicReporter
-from .router import ROUTES, FallbackIntentRouter, PolicyRouter, extract_jd_sku, parse_goal
+from .router import ROUTES, FallbackIntentRouter, PolicyRouter, parse_goal
 from .tools import (
     build_ebay_registry,
-    build_jd_browser_registry,
-    build_jd_hybrid_registry,
     build_mock_registry,
-    register_xhs_tools,
+    register_zhihu_tools,
 )
 from .verifier import Verifier
 
@@ -58,10 +56,8 @@ class EviPickAgent:
         max_agent_replans: Optional[int] = None,
         max_tool_calls: Optional[int] = None,
         max_commerce_searches: Optional[int] = None,
-        max_jd_searches: Optional[int] = None,
         memory_repository: Optional[MemoryRepository] = None,
     ) -> None:
-        migrate_legacy_registry(registry)
         self.registry = registry
         self.router = router or FallbackIntentRouter()
         self.policy_router = policy_router or PolicyRouter()
@@ -81,8 +77,8 @@ class EviPickAgent:
         self.decision_reviewer = (
             LLMDecisionReviewer(llm_provider, self.agent_instructions) if llm_provider else None
         )
-        self.xhs_analyzer = (
-            LLMXHSEvidenceAnalyzer(llm_provider, self.agent_instructions) if llm_provider else None
+        self.zhihu_analyzer = (
+            LLMZhihuEvidenceAnalyzer(llm_provider, self.agent_instructions) if llm_provider else None
         )
         self.conversation_responder = (
             LLMConversationResponder(llm_provider, self.agent_instructions)
@@ -125,9 +121,8 @@ class EviPickAgent:
             maximum=100,
         )
         self.max_commerce_searches = _bounded_int(
-            max_commerce_searches if max_commerce_searches is not None else max_jd_searches,
-            os.environ.get("EVIPICK_AGENT_MAX_COMMERCE_SEARCHES")
-            or os.environ.get("EVIPICK_AGENT_MAX_JD_SEARCHES"),
+            max_commerce_searches,
+            os.environ.get("EVIPICK_AGENT_MAX_COMMERCE_SEARCHES"),
             default=1,
             minimum=0,
             maximum=20,
@@ -242,16 +237,16 @@ class EviPickAgent:
                 "error_type": type(exc).__name__,
             }
 
-    async def _analyze_xhs_evidence(
+    async def _analyze_zhihu_evidence(
         self,
         goal: Goal,
         evidence: EvidenceStore,
         run_id: str,
     ) -> Optional[Dict[str, Any]]:
-        if self.xhs_analyzer is None:
+        if self.zhihu_analyzer is None:
             return None
-        notes = evidence.result_data("xhs_search").get("items", [])
-        extracted = evidence.result_data("xhs_models")
+        notes = evidence.result_data("zhihu_search").get("items", [])
+        extracted = evidence.result_data("zhihu_models")
         candidates = extracted.get("models", [])
         if not notes or not candidates:
             return None
@@ -271,14 +266,14 @@ class EviPickAgent:
         started = time.monotonic()
         try:
             log.info(
-                "llm.request run_id=%s provider=%s model=%s purpose=xhs_evidence_analysis candidates=%d notes=%d",
+                "llm.request run_id=%s provider=%s model=%s purpose=zhihu_evidence_analysis candidates=%d notes=%d",
                 run_id,
-                self.xhs_analyzer.provider.provider_name,
-                self.xhs_analyzer.provider.model,
+                self.zhihu_analyzer.provider.provider_name,
+                self.zhihu_analyzer.provider.model,
                 len(candidates),
                 len(notes),
             )
-            analysis = await self.xhs_analyzer.analyze(goal, notes, candidates, top_k=3)
+            analysis = await self.zhihu_analyzer.analyze(goal, notes, candidates, top_k=3)
             result = dict(extracted)
             result.update(
                 {
@@ -288,11 +283,11 @@ class EviPickAgent:
                     "candidate_count": analysis.candidate_count,
                 }
             )
-            evidence.add("xhs_models", "xhs_model_extract", result)
+            evidence.add("zhihu_models", "zhihu_model_extract", result)
             trace = analysis.trace()
             trace["status"] = "ok"
             log.info(
-                "llm.response run_id=%s status=ok purpose=xhs_evidence_analysis elapsed_ms=%d selected=%s",
+                "llm.response run_id=%s status=ok purpose=zhihu_evidence_analysis elapsed_ms=%d selected=%s",
                 run_id,
                 int((time.monotonic() - started) * 1000),
                 compact(trace["selected_models"]),
@@ -302,7 +297,7 @@ class EviPickAgent:
             # 带引用的确定性频次排序继续作为安全降级方案。
             error = safe_error(exc)
             log.warning(
-                "llm.response run_id=%s status=error purpose=xhs_evidence_analysis error_type=%s error=%s",
+                "llm.response run_id=%s status=error purpose=zhihu_evidence_analysis error_type=%s error=%s",
                 run_id,
                 type(exc).__name__,
                 error,
@@ -417,119 +412,6 @@ class EviPickAgent:
                 result["price_monitors"] = {"status": "unavailable"}
         return result
 
-    def _jd_access_response(
-        self,
-        goal: Goal,
-        run_id: str,
-        started: float,
-        llm_trace: Dict[str, Any],
-        allowed: Optional[bool],
-        input_phase: str,
-    ) -> AgentResponse:
-        if allowed is False:
-            text = (
-                "好的，本轮不会打开或访问京东。蚂蚁星球这次没有取得可用商品数据，"
-                "因此本轮价格查询到这里停止；你也可以让我先只参考小红书公开笔记。"
-            )
-            stage = "jd_access_declined"
-        else:
-            text = (
-                "蚂蚁星球免费接口暂时不可用，或者没有找到匹配商品。"
-                "如果继续，我需要访问京东大陆站（www.jd.com）查询搜索页展示价。"
-                "我会使用 EviPick 专用浏览器，不会操作你的日常浏览器；"
-                "首次使用或登录态失效时，可能需要你登录京东。"
-                "是否允许我打开京东？"
-            )
-            stage = "awaiting_jd_access_consent"
-            llm_trace["clarification"] = "jd_access_consent_required"
-        response = AgentResponse(
-            run_id=run_id,
-            intent=goal.intent,
-            answer=text,
-            verified=True,
-            issues=[],
-            trace={
-                "data_source": self.data_source,
-                "route": "permission_gate",
-                "goal": _goal_trace(goal),
-                "tools": [],
-                "plan": [],
-                "planner": {"source": "not_started", "action": "request_permission"},
-                "agent_loop": [],
-                "xhs_analysis": [],
-                "execution_errors": {},
-                "execution_error_details": {},
-                "execution": {"skipped": True, "reason": "jd_access_permission"},
-                "evidence": EvidenceStore().summary(),
-                "llm": llm_trace,
-                "conversation": {"input_phase": input_phase},
-                "xhs_models": [],
-                "workflow_stage": stage,
-            },
-        )
-        logger("agent").info(
-            "agent.decision run_id=%s action=%s elapsed_ms=%d",
-            run_id,
-            stage,
-            int((time.monotonic() - started) * 1000),
-        )
-        return response
-
-    def _xhs_login_response(
-        self,
-        goal: Goal,
-        run_id: str,
-        started: float,
-        llm_trace: Dict[str, Any],
-        allowed: Optional[bool],
-        input_phase: str,
-    ) -> AgentResponse:
-        if allowed is False:
-            text = (
-                "好的，本轮不打开小红书登录二维码，也不会继续访问小红书。"
-                "你可以改为直接查询商品价格，或稍后再授权登录。"
-            )
-            stage = "xhs_login_declined"
-        else:
-            text = (
-                "小红书调研工具当前未登录。为了继续检索公开笔记，我需要打开一次登录二维码；"
-                "你扫码并确认后，我会自动恢复刚才的搜索。是否允许我打开小红书登录二维码？"
-            )
-            stage = "awaiting_xhs_login_consent"
-            llm_trace["clarification"] = "xhs_login_consent_required"
-        response = AgentResponse(
-            run_id=run_id,
-            intent=goal.intent,
-            answer=text,
-            verified=True,
-            issues=[],
-            trace={
-                "data_source": self.data_source,
-                "route": "permission_gate",
-                "goal": _goal_trace(goal),
-                "tools": [],
-                "plan": [],
-                "planner": {"source": "not_started", "action": "request_permission"},
-                "agent_loop": [],
-                "xhs_analysis": [],
-                "execution_errors": {},
-                "execution_error_details": {},
-                "execution": {"skipped": True, "reason": "xhs_login_permission"},
-                "evidence": EvidenceStore().summary(),
-                "llm": llm_trace,
-                "conversation": {"input_phase": input_phase},
-                "xhs_models": [],
-                "workflow_stage": stage,
-            },
-        )
-        logger("agent").info(
-            "agent.decision run_id=%s action=%s elapsed_ms=%d",
-            run_id,
-            stage,
-            int((time.monotonic() - started) * 1000),
-        )
-        return response
-
     async def run(
         self,
         message: str,
@@ -585,14 +467,14 @@ class EviPickAgent:
                     "当前这个运行实例的商品价格查询只启用了%s，其他价格平台没有启用。"
                     % platform_description,
                 ]
-                if self.registry.get("xhs_search_feeds") is not None:
+                if self.registry.get("zhihu_search_feeds") is not None:
                     lines.append(
                         "另外，在你同意后，我可以查询%s作为口碑证据；"
                         "它不是购买或价格平台。" % _feedback_source_label()
                     )
                 lines.append(
                     "如果继续查询%s，请回复“用%s”；如果不查询，请回复“不用”。"
-                    % (product, "eBay" if source_platform == "ebay" else "京东")
+                    % (product, "eBay")
                 )
                 llm_trace["clarification"] = "platform_capabilities"
                 log.info(
@@ -751,14 +633,14 @@ class EviPickAgent:
             if source_platform == "ebay":
                 marketplace_id = os.environ.get("EBAY_MARKETPLACE_ID", "EBAY_US")
                 default_platform_notice = (
-                    "当前京东商品源没有启动，本轮默认使用%s。"
+                    "当前商品源已启用%s。"
                     % _platform_label(source_platform, marketplace_id)
                 )
         if (
             context.get("phase") == "awaiting_commerce_confirmation"
             and context.get("commerce_confirmation") is True
-            and isinstance(context.get("xhs_models"), list)
-            and context.get("xhs_models")
+            and isinstance(context.get("zhihu_models"), list)
+            and context.get("zhihu_models")
         ):
             route = self.policy_router.route(replace(goal, intent=Intent.PRODUCT_RECOMMEND))
             goal = replace(
@@ -768,7 +650,7 @@ class EviPickAgent:
             )
             proposed_intent = Intent.PRODUCT_RECOMMEND
             llm_trace["selected_intent"] = Intent.PRODUCT_RECOMMEND.value
-            llm_trace["workflow_intent_override"] = "confirmed_xhs_models_to_commerce"
+            llm_trace["workflow_intent_override"] = "confirmed_zhihu_models_to_commerce"
         platform_issue = self.policy_router.platform_issue(goal, self.data_source)
         if platform_issue and goal.intent != Intent.OPEN_ENDED:
             available = self.policy_router.source_platform(self.data_source) or "当前商品源"
@@ -776,7 +658,7 @@ class EviPickAgent:
             if platform_issue == "cross_platform_search_unavailable":
                 text = (
                     "你要求进行跨平台查询，但当前运行实例一次只启用了一个商品源。"
-                    "请指定 eBay 或京东，或先切换为支持多平台工具的运行配置。"
+                    "请指定 eBay，或先切换为支持多平台工具的运行配置。"
                 )
             else:
                 text = (
@@ -803,26 +685,14 @@ class EviPickAgent:
                     "llm": llm_trace,
                     "platform_issue": platform_issue,
                     "proposed_platform": (
-                        available if available in {"ebay", "jd"} else None
+                        available if available == "ebay" else None
                     ),
                     "workflow_stage": "awaiting_platform_confirmation",
                 },
             )
-        if (
-            context.get("phase") == "awaiting_xhs_login_consent"
-            and context.get("xhs_login_consent") is False
-        ):
-            return self._xhs_login_response(
-                goal,
-                run_id,
-                started,
-                llm_trace,
-                False,
-                str(context.get("phase", "idle")),
-            )
-        xhs_review_target = (conversation_context or {}).get("xhs_review_target")
-        if isinstance(xhs_review_target, dict) and xhs_review_target.get("title"):
-            target_title = str(xhs_review_target["title"]).strip()
+        zhihu_review_target = (conversation_context or {}).get("zhihu_review_target")
+        if isinstance(zhihu_review_target, dict) and zhihu_review_target.get("title"):
+            target_title = str(zhihu_review_target["title"]).strip()
             route = ROUTES[Intent.PRODUCT_RECOMMEND]
             goal = replace(
                 goal,
@@ -841,8 +711,8 @@ class EviPickAgent:
                 run_id=run_id,
                 intent=Intent.PRODUCT_RECOMMEND,
                 answer=(
-                    "我还无法从当前会话中确定你说的具体候选。请把商品名称或京东链接发给我，"
-                    "我再只针对这款查询小红书公开笔记。"
+                    "我还无法从当前会话中确定你说的具体候选。请把商品名称或 eBay 链接发给我，"
+                    "我再只针对这款查询知乎公开问答。"
                 ),
                 verified=True,
                 issues=[],
@@ -908,14 +778,14 @@ class EviPickAgent:
                     "plan": [],
                     "planner": {"source": "not_required", "action": "respond"},
                     "agent_loop": [],
-                    "xhs_analysis": [],
+                    "zhihu_analysis": [],
                     "execution_errors": {},
                     "execution_error_details": {},
                     "execution": {"skipped": True, "reason": "non_shopping_conversation"},
                     "evidence": evidence.summary(),
                     "llm": llm_trace,
                     "conversation": {"input_phase": (conversation_context or {}).get("phase", "idle")},
-                    "xhs_models": [],
+                    "zhihu_models": [],
                     "workflow_stage": "conversation_completed",
                 },
             )
@@ -932,13 +802,12 @@ class EviPickAgent:
                 compact([issue.code for issue in response.issues]),
             )
             return response
-        xhs_review_request = isinstance(context.get("xhs_review_target"), dict)
-        xhs_consent = context.get("xhs_consent")
-        stored_xhs_models = context.get("xhs_models")
-        if not isinstance(stored_xhs_models, list):
-            stored_xhs_models = []
+        zhihu_review_request = isinstance(context.get("zhihu_review_target"), dict)
+        zhihu_consent = context.get("zhihu_consent")
+        stored_zhihu_models = context.get("zhihu_models")
+        if not isinstance(stored_zhihu_models, list):
+            stored_zhihu_models = []
         commerce_confirmation = context.get("commerce_confirmation")
-        jd_access_consent = context.get("jd_access_consent")
         if (
             not goal.platform
             and platform_confirmation is True
@@ -951,9 +820,9 @@ class EviPickAgent:
             and route.mode == "agent_loop"
         )
         clarification = None
-        if not llm_agent_loop and not xhs_review_request:
+        if not llm_agent_loop and not zhihu_review_request:
             # 无模型模式保留保守的规则降级；启用 LLM 时由结构化语义判断决定是否追问。
-            clarification = _product_clarification(goal, xhs_consent)
+            clarification = _product_clarification(goal, zhihu_consent)
         if clarification:
             route = ROUTES[Intent.OPEN_ENDED]
             goal = replace(goal, intent=Intent.OPEN_ENDED, max_steps=route.max_steps)
@@ -993,8 +862,8 @@ class EviPickAgent:
                     goal,
                     self.registry,
                     route.tools,
-                    xhs_consent=xhs_consent,
-                    xhs_models=stored_xhs_models,
+                    zhihu_consent=zhihu_consent,
+                    zhihu_models=stored_zhihu_models,
                     commerce_confirmation=commerce_confirmation,
                     memory_context=memory_context,
                 )
@@ -1003,8 +872,8 @@ class EviPickAgent:
                 planning = PlanningOutcome(
                     self.planner.create(
                         goal,
-                        xhs_consent=xhs_consent,
-                        xhs_models=stored_xhs_models,
+                        zhihu_consent=zhihu_consent,
+                        zhihu_models=stored_zhihu_models,
                         commerce_confirmation=commerce_confirmation,
                     ),
                     "template_fallback",
@@ -1030,20 +899,13 @@ class EviPickAgent:
             planning = PlanningOutcome(
                 self.planner.create(
                     goal,
-                    xhs_consent=xhs_consent,
-                    xhs_models=stored_xhs_models,
+                    zhihu_consent=zhihu_consent,
+                    zhihu_models=stored_zhihu_models,
                     commerce_confirmation=commerce_confirmation,
                 ),
                 "workflow_template" if route.mode == "workflow" else "policy_template",
             )
         plan = planning.plan
-        if jd_access_consent is True:
-            allow_browser_fallback(plan)
-            llm_trace["jd_access_strategy"] = "ant_planet_then_authorized_browser"
-            log.info(
-                "agent.decision run_id=%s action=authorize_jd_browser_fallback",
-                run_id,
-            )
         planner_clarification = planning.clarification_question if planning.action == "clarify" else None
         if planner_clarification:
             llm_trace["clarification"] = "planner_clarification"
@@ -1058,20 +920,6 @@ class EviPickAgent:
                 Violation(
                     "TOOL_CALL_BUDGET_EXCEEDED",
                     detail="planned=%d limit=%d" % (len(plan.steps), self.max_tool_calls),
-                )
-            )
-        planned_commerce_searches = sum(
-            step.tool in COMMERCE_SEARCH_TOOLS for step in plan.steps
-        )
-        if (
-            _uses_jd_search_page(self.data_source)
-            and planned_commerce_searches > self.max_commerce_searches
-        ):
-            violations.append(
-                Violation(
-                    "COMMERCE_SEARCH_BUDGET_EXCEEDED",
-                    detail="planned=%d limit=%d"
-                    % (planned_commerce_searches, self.max_commerce_searches),
                 )
             )
         if violations:
@@ -1092,37 +940,10 @@ class EviPickAgent:
                     "llm": llm_trace,
                 },
             )
-        evidence = EvidenceStore.from_context(memory_context, stored_xhs_models)
+        evidence = EvidenceStore.from_context(memory_context, stored_zhihu_models)
         report_progress("researching")
         execution = await self.executor.execute(plan, run_id, evidence, goal=goal)
-        if _execution_has_code(execution, "XHS_MCP_NOT_LOGGED_IN"):
-            log.info(
-                "agent.decision run_id=%s action=request_xhs_login_consent",
-                run_id,
-            )
-            return self._xhs_login_response(
-                goal,
-                run_id,
-                started,
-                llm_trace,
-                None,
-                str(context.get("phase", "idle")),
-            )
-        if _execution_has_code(execution, "JD_BROWSER_CONSENT_REQUIRED"):
-            llm_trace["jd_access_strategy"] = "ant_planet_failed_browser_consent_required"
-            log.info(
-                "agent.decision run_id=%s action=request_jd_browser_consent ant_planet_status=unavailable_or_empty",
-                run_id,
-            )
-            return self._jd_access_response(
-                goal,
-                run_id,
-                started,
-                llm_trace,
-                jd_access_consent,
-                str(context.get("phase", "idle")),
-            )
-        commerce_search_budget_enabled = _uses_jd_search_page(self.data_source)
+        commerce_search_budget_enabled = False
         loop_result = await run_agent_loop(
             run_id=run_id,
             goal=goal,
@@ -1136,35 +957,34 @@ class EviPickAgent:
             llm_planner=self.llm_planner,
             decision_reviewer=self.decision_reviewer,
             use_llm_planner=use_llm_planner,
-            xhs_consent=xhs_consent,
-            stored_xhs_models=stored_xhs_models,
+            zhihu_consent=zhihu_consent,
+            stored_zhihu_models=stored_zhihu_models,
             commerce_confirmation=commerce_confirmation,
-            jd_access_consent=jd_access_consent,
             memory_context=memory_context,
             max_review_rounds=self.max_review_rounds,
             max_agent_replans=self.max_agent_replans,
             max_tool_calls=self.max_tool_calls,
             max_commerce_searches=self.max_commerce_searches,
             commerce_search_budget_enabled=commerce_search_budget_enabled,
-            analyze_xhs_evidence=self._analyze_xhs_evidence,
+            analyze_zhihu_evidence=self._analyze_zhihu_evidence,
         )
         plan = loop_result.plan
         planning = loop_result.planning
         execution = loop_result.execution
         evidence = loop_result.evidence
         agent_loop_trace = loop_result.trace
-        xhs_analysis_trace = loop_result.xhs_analysis_trace
+        zhihu_analysis_trace = loop_result.zhihu_analysis_trace
         result_clarification = loop_result.clarification
         tool_calls_used = loop_result.tool_calls_used
         commerce_searches_used = loop_result.commerce_searches_used
         if result_clarification:
             llm_trace["clarification"] = "result_review"
         critical_errors = list(execution.critical_errors)
-        xhs_errors = [
-            step_id for step_id in ("xhs_search", "xhs_models") if step_id in execution.errors
+        zhihu_errors = [
+            step_id for step_id in ("zhihu_search", "zhihu_models") if step_id in execution.errors
         ]
         executed_tools = [step.tool for step in plan.steps]
-        current_xhs_models = evidence.result_data("xhs_models").get("models", [])
+        current_zhihu_models = evidence.result_data("zhihu_models").get("models", [])
         workflow_stage: Optional[str] = None
         answer_source = "deterministic_fallback"
         llm_answer_context: Optional[AnswerContext] = None
@@ -1188,37 +1008,37 @@ class EviPickAgent:
             workflow_stage = "awaiting_result_clarification"
             draft = Answer(result_clarification)
             answer_source = "llm_reviewer"
-        elif xhs_errors:
-            draft = self.reporter.xhs_failure(execution.errors)
+        elif zhihu_errors:
+            draft = self.reporter.zhihu_failure(execution.errors)
         elif any(
             tool in executed_tools
-            for tool in ("xhs_model_extract", "xhs_product_review")
+            for tool in ("zhihu_model_extract", "zhihu_product_review")
         ):
-            ask_commerce = bool(current_xhs_models) and not xhs_review_request
+            ask_commerce = bool(current_zhihu_models) and not zhihu_review_request
             workflow_stage = (
-                "xhs_review_completed"
-                if xhs_review_request
-                else ("awaiting_commerce_confirmation" if current_xhs_models else "xhs_completed")
+                "zhihu_review_completed"
+                if zhihu_review_request
+                else ("awaiting_commerce_confirmation" if current_zhihu_models else "zhihu_completed")
             )
-            draft = self.reporter.xhs_preview(current_xhs_models, ask_commerce=ask_commerce)
+            draft = self.reporter.zhihu_preview(current_zhihu_models, ask_commerce=ask_commerce)
             llm_answer_context = AnswerContext(
-                stage="xhs_preview",
+                stage="zhihu_preview",
                 ask_commerce=ask_commerce,
             )
-        elif stored_xhs_models and commerce_confirmation is not True:
-            workflow_stage = "xhs_only_completed" if commerce_confirmation is False else "awaiting_commerce_confirmation"
-            draft = self.reporter.xhs_preview(
-                stored_xhs_models,
+        elif stored_zhihu_models and commerce_confirmation is not True:
+            workflow_stage = "zhihu_only_completed" if commerce_confirmation is False else "awaiting_commerce_confirmation"
+            draft = self.reporter.zhihu_preview(
+                stored_zhihu_models,
                 ask_commerce=commerce_confirmation is not False,
             )
             llm_answer_context = AnswerContext(
-                stage="xhs_preview",
+                stage="zhihu_preview",
                 ask_commerce=commerce_confirmation is not False,
             )
         elif critical_errors:
             draft = self.reporter.execution_failure(execution.errors, self.data_source)
         else:
-            if stored_xhs_models and commerce_confirmation is True:
+            if stored_zhihu_models and commerce_confirmation is True:
                 workflow_stage = "commerce_completed"
             draft = self.reporter.create(goal, evidence)
             llm_answer_context = AnswerContext(stage="final", persona=persona_payload)
@@ -1257,14 +1077,14 @@ class EviPickAgent:
                     type(exc).__name__,
                     safe_error(exc),
                 )
-        if critical_errors or xhs_errors:
+        if critical_errors or zhihu_errors:
             verdict = Verdict(
                 passed=False,
                 issues=[
                     Issue(
                         "EXECUTION_FAILED",
                         "BLOCK",
-                        ",".join(critical_errors + xhs_errors),
+                        ",".join(critical_errors + zhihu_errors),
                     )
                 ],
             )
@@ -1297,7 +1117,7 @@ class EviPickAgent:
                     response_verification["fallback"] = "deterministic_verified_answer"
                     llm_trace["response_verification"] = response_verification
                     answer_source = "deterministic_verified_fallback"
-        if not verdict.passed and not (critical_errors or xhs_errors):
+        if not verdict.passed and not (critical_errors or zhihu_errors):
             # Never expose a rejected model draft, even if the first fallback
             # also fails. A safe failure message carries no product claims.
             safe_draft = self.reporter.raw_fallback(evidence)
@@ -1338,7 +1158,7 @@ class EviPickAgent:
                     "tool_calls_used": tool_calls_used,
                     "commerce_searches_used": commerce_searches_used,
                 },
-                "xhs_analysis": xhs_analysis_trace,
+                "zhihu_analysis": zhihu_analysis_trace,
                 "execution_errors": execution.errors,
                 "execution_error_details": execution.error_details,
                 "execution": {
@@ -1350,10 +1170,10 @@ class EviPickAgent:
                 "llm": llm_trace,
                 "memory": {"recall": memory_trace},
                 "conversation": {
-                    "xhs_consent": xhs_consent,
+                    "zhihu_consent": zhihu_consent,
                     "input_phase": context.get("phase", "idle"),
                 },
-                "xhs_models": current_xhs_models,
+                "zhihu_models": current_zhihu_models,
                 "recommendations": _presented_recommendations(draft.text, evidence, goal),
                 "workflow_stage": workflow_stage,
             },
@@ -1375,33 +1195,18 @@ class EviPickAgent:
 
 
 def _feedback_source_label() -> str:
-    source = os.environ.get("EVIPICK_FEEDBACK_SOURCE", "").strip().lower()
-    if source == "zol":
-        return "ZOL 中关村在线用户点评"
-    if source == "zhihu":
-        return "知乎问答"
-    return "小红书公开笔记"
+    return "知乎问答"
 
 
 def _register_feedback_tools(registry: ToolRegistry) -> None:
-    """口碑数据源：默认小红书 MCP；EVIPICK_FEEDBACK_SOURCE 可切换 zhihu / zol。"""
-    source = os.environ.get("EVIPICK_FEEDBACK_SOURCE", "").strip().lower()
-    if source == "zhihu":
-        from .tools.zhihu import register_zhihu_tools
-
-        register_zhihu_tools(registry)
-    elif source == "zol":
-        from .tools.zol import register_zol_tools
-
-        register_zol_tools(registry)
-    else:
-        register_xhs_tools(registry)
+    """口碑数据源：知乎公开问答。"""
+    register_zhihu_tools(registry)
 
 
 def build_demo_agent() -> EviPickAgent:
     registry = build_mock_registry()
     _register_feedback_tools(registry)
-    return EviPickAgent(registry, data_source="mock_jd")
+    return EviPickAgent(registry, data_source="mock_ebay")
 
 
 def build_configured_agent() -> EviPickAgent:
@@ -1412,38 +1217,28 @@ def build_configured_agent() -> EviPickAgent:
     return EviPickAgent(
         registry,
         llm_provider=create_provider(load_llm_config()),
-        data_source="mock_jd",
+        data_source="mock_ebay",
     )
 
 
 def build_runtime_agent(
     use_llm: bool = False,
     use_mock: bool = False,
-    jd_source: Optional[str] = None,
+    commerce_source: Optional[str] = None,
 ) -> EviPickAgent:
     load_dotenv()
     source = "mock" if use_mock else (
-        jd_source
+        commerce_source
         or os.environ.get("EVIPICK_COMMERCE_SOURCE")
-        or os.environ.get("EVIPICK_JD_SOURCE", "hybrid")
+        or "ebay"
     )
     source = source.strip().lower()
     builders = {
-        "mock": (build_mock_registry, "mock_jd"),
+        "mock": (build_mock_registry, "mock_ebay"),
         "ebay": (build_ebay_registry, "ebay_browse_api"),
-        "browser": (build_jd_browser_registry, "ant_planet_with_jd_browser_fallback"),
-        "hybrid": (
-            build_jd_hybrid_registry,
-            "ant_planet_with_union_auxiliary_and_jd_browser_fallback",
-        ),
     }
     if source not in builders:
-        raise ValueError("EVIPICK_COMMERCE_SOURCE must be ebay, hybrid, browser or mock")
-    if source == "hybrid" and not all(
-        os.environ.get(name, "").strip()
-        for name in ("JD_UNION_APP_KEY", "JD_UNION_SECRET_KEY", "JD_UNION_SITE_ID")
-    ):
-        source = "browser"
+        raise ValueError("EVIPICK_COMMERCE_SOURCE must be ebay or mock")
     registry_builder, data_source = builders[source]
     registry = registry_builder()
     _register_feedback_tools(registry)
@@ -1457,13 +1252,12 @@ def build_runtime_agent(
     provider_name = getattr(provider, "provider_name", "disabled")
     model_name = getattr(provider, "model", "-")
     logger("startup").info(
-        "runtime.ready data_source=%s llm_enabled=%s provider=%s model=%s tools=%d ant_planet_primary=%s",
+        "runtime.ready data_source=%s llm_enabled=%s provider=%s model=%s tools=%d",
         data_source,
         provider is not None,
         provider_name,
         model_name,
         len(registry.names()),
-        bool(os.environ.get("HAOJINGKE_API_KEY", "").strip()),
     )
     return EviPickAgent(
         registry,
@@ -1473,10 +1267,8 @@ def build_runtime_agent(
     )
 
 
-def _product_clarification(goal: Goal, xhs_consent: Optional[bool]) -> Optional[str]:
+def _product_clarification(goal: Goal, zhihu_consent: Optional[bool]) -> Optional[str]:
     if goal.intent != Intent.PRODUCT_RECOMMEND or not goal.keyword:
-        return None
-    if extract_jd_sku(str(goal.raw_text)):
         return None
     text = str(goal.raw_text).lower()
     budget_unbounded = any(
@@ -1491,11 +1283,11 @@ def _product_clarification(goal: Goal, xhs_consent: Optional[bool]) -> Optional[
     )
     if missing_budget:
         return "shopping_budget_required"
-    if xhs_consent is None and _is_computer_request(goal) and _needs_xhs_choice(str(goal.raw_text)):
-        return "xhs_consent_required"
-    if short_ambiguous_product and xhs_consent is None:
+    if zhihu_consent is None and _is_computer_request(goal) and _needs_zhihu_choice(str(goal.raw_text)):
+        return "zhihu_consent_required"
+    if short_ambiguous_product and zhihu_consent is None:
         if _is_computer_request(goal):
-            return "shopping_profile_and_xhs_consent"
+            return "shopping_profile_and_zhihu_consent"
         return "shopping_preference_required"
     return None
 
@@ -1503,8 +1295,6 @@ def _product_clarification(goal: Goal, xhs_consent: Optional[bool]) -> Optional[
 def _platform_label(platform: Optional[str], marketplace_id: Optional[str] = None) -> str:
     if platform == "ebay":
         return "eBay（%s）" % (marketplace_id or "当前站点")
-    if platform == "jd":
-        return "京东大陆站"
     return "当前商品源"
 
 
@@ -1541,7 +1331,7 @@ def _apply_conversation_constraints(
     keyword = goal.keyword
     if isinstance(prior_keyword, str) and prior_keyword.strip():
         # 仅当当前轮次没有明确切换商品时，ConversationManager 才会设置
-        # preserve_product_context。即使 LLM 把“直接查询京东”误判成新关键词，
+        # preserve_product_context。即使 LLM 把追问误判成新关键词，
         # 也应保留已经确认的商品。
         keyword = prior_keyword.strip()
     search_query = goal.search_query
@@ -1579,7 +1369,7 @@ def _apply_conversation_constraints(
     )
 
 
-def _needs_xhs_choice(text: str) -> bool:
+def _needs_zhihu_choice(text: str) -> bool:
     return any(
         phrase in text.lower()
         for phrase in (
@@ -1587,16 +1377,6 @@ def _needs_xhs_choice(text: str) -> bool:
             "都可以", "没要求", "随便",
         )
     )
-
-
-def _uses_jd_search_page(data_source: str) -> bool:
-    return data_source in {
-        "jd_browser_playwright",
-        "jd_search_page_with_union_auxiliary",
-        "jd_union_api_with_browser_fallback",
-        "ant_planet_with_jd_browser_fallback",
-        "ant_planet_with_union_auxiliary_and_jd_browser_fallback",
-    }
 
 
 def _is_computer_request(goal: Goal) -> bool:
@@ -1821,14 +1601,6 @@ def _presented_recommendations(
         if len(result) >= 3:
             break
     return result
-
-
-def _execution_has_code(execution: Any, expected: str) -> bool:
-    return any(
-        detail.get("code") == expected
-        for detail in execution.error_details.values()
-        if isinstance(detail, dict)
-    )
 
 
 def _goal_trace(goal: Goal) -> Dict[str, Any]:
