@@ -4,6 +4,7 @@ import { api, ApiError, errorMessage } from '../lib/api';
 import { activeId, loadConversations, saveActive, saveConversations } from '../lib/storage';
 import { demoReply, waitForDemo } from '../lib/demo';
 import { belongsToUser, reconcile } from '../lib/conversations';
+import { shortSearchTitle } from '../lib/normalize';
 
 type Pending = { id: string; controller: AbortController; kind: 'send' | 'restore' | 'delete' };
 export function useConversations(mode: Mode, dataSource: string | undefined, notify: (text: string) => void, userId?: string) {
@@ -44,7 +45,7 @@ export function useConversations(mode: Mode, dataSource: string | undefined, not
     }
     if (!conversation) {
       const now = new Date().toISOString();
-      conversation = { id: crypto.randomUUID(), title: message.slice(0, 28), mode, userId: mode === 'api' ? userId : undefined, dataSource, createdAt: now, updatedAt: now, turns: [], phase: 'idle' };
+      conversation = { id: crypto.randomUUID(), title: shortSearchTitle(message), mode, userId: mode === 'api' ? userId : undefined, dataSource, createdAt: now, updatedAt: now, turns: [], phase: 'idle' };
       commit(items => [conversation!, ...items].slice(0, 50)); select(conversation.id);
     }
     const id = conversation.id;

@@ -19,7 +19,7 @@ describe('evidence boundaries', () => {
     expect(item.shopName).toBe('真实卖家'); expect(item.imageUrl).toContain('ebayimg.com');
   });
   it('displays a free-shipping amount of zero', () => expect(shippingText({ id: '1', title: '商品', shippingCostCents: 0 })).toBe('运费：免费'));
-  it('does not assume the shipping quote uses the listing currency', () => expect(shippingText({ id: '1', title: '商品', currency: 'USD', shippingCostCents: 500 })).toContain('币种未返回'));
+  it('hides shipping when its currency is missing instead of showing a warning', () => expect(shippingText({ id: '1', title: '商品', currency: 'USD', shippingCostCents: 500 })).toBe(''));
   it('retains original source URLs without rebuilding affiliate or query parameters', () => {
     const url = 'https://www.ebay.com/itm/123?q=耳机&tracking=a%2fb';
     expect(safeUrl(url)).toBe(url);

@@ -171,7 +171,7 @@ DECISION_REVIEWER_PROMPT = PromptSpec(
 
 ANSWER_REPORTER_PROMPT = PromptSpec(
     prompt_id="answer_reporter",
-    version="2",
+    version="3",
     role="最终回答生成器",
     task=(
         "只根据 Goal、response_context 和 evidence 组织面向用户的中文回答；"
@@ -191,6 +191,16 @@ ANSWER_REPORTER_PROMPT = PromptSpec(
         "ask_commerce=true 时在末尾自然询问是否允许继续查询当前商品源，不能声称已经查询商品源。",
         "memory_recall 只用于解释推荐如何符合用户既有偏好；它不是商品事实。本轮 Goal 与记忆"
         "冲突时以本轮 Goal 为准，不要把记忆内容说成用户本轮原话。",
+        "不要输出“证据里没有…所以不…”“这次返回的证据…”这类自证式免责声明；"
+        "没有依据的信息直接不提，只讲有依据的事实和角色偏好。",
+        "payload 含 persona 时，按 persona.ranked 顺序用“优先推荐 + 备选”的自然段落回答："
+        "第一句给主推型号、价格、核心优势、适合人群；之后每个备选各一句，写清型号、价格、"
+        "相对主推的价差（仅当 ranked 提供 saves_vs_top_cents，或可由 evidence 中两款价格相减得到）、"
+        "核心优势和适合人群。",
+        "核心优势和适合人群只能从该商品 evidence 的 features/aspects/标题事实、用户需求与角色偏好"
+        "提炼，属于选择建议，不得编造芯片、屏幕、像素、续航小时数等 evidence 未出现的参数。",
+        "人民币整元价格写成“2799 元”这类自然表达，不要重复“标注售价2799元”；同一款只报一次价格。",
+        "三款推荐控制在三句话左右，不分点堆清单，不写结尾套话和免责声明。",
         "timing_conclusion 只能复制 evidence 中 timing_score；没有则为 null。",
     ),
     output=("必须返回 JSON 对象，只包含 answer 和 timing_conclusion 字段。",),
@@ -213,7 +223,7 @@ ANSWER_REWRITER_PROMPT = PromptSpec(
 
 RESPONSE_VERIFIER_PROMPT = PromptSpec(
     prompt_id="response_verifier",
-    version="2",
+    version="3",
     role="最终回复检验器",
     task=(
         "根据用户 Goal、当前阶段和工具 evidence，判断 draft_answer 是否真正回答了用户、"
@@ -229,8 +239,14 @@ RESPONSE_VERIFIER_PROMPT = PromptSpec(
         "若 payload 提供了 persona：revised_answer 必须保留该角色的口吻（人设、口头禅可自然融入一次），"
         "并保持 persona.ranked 的推荐展示顺序；角色按偏好权重排序、用偏好表述"
         "（如“更符合这次偏好的方向”）说明理由属于允许内容，不视为无证据断言；"
+        "不要因为草稿没写“证据不足”之类的免责声明而要求改写，也不要把这类免责声明加回回答；"
         "但角色不得新增或修改事实、价格和链接，也不得断言某款商品在某维度实测更强/更弱，"
         "除非 evidence 明确支持。",
+        "若 persona.ranked 提供 saves_vs_top_cents，或草稿中的价差等于 evidence 里两款商品价格之差，"
+        "则“比某款省/便宜 X 元”属于可验证的派生信息，应视为允许，不要当作无证据价格。",
+        "草稿基于 evidence 的 features/aspects/标题事实和用户需求给出的“核心优势”“适合人群”"
+        "属于选择建议，不视为无证据断言；但若出现 evidence 未提供的芯片、屏幕、像素、续航小时数等"
+        "具体参数，仍应要求改写删除。",
     ),
     output=(
         "只返回符合 schema 的 JSON。JSON 顶层必须直接包含 verification_decision、reason、"

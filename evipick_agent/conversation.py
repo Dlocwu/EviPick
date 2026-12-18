@@ -411,6 +411,9 @@ class ConversationManager:
         contextual_action = _is_contextual_shopping_action(message) or is_budget_only(message)
         if contextual_action:
             current_category = None
+        if _looks_like_followup(message) and not _is_explicit_product_switch(message):
+            # “再便宜一点”“还有其他款吗”是对上一轮商品的追问，不能当成新品类。
+            current_category = None
         if (
             session.awaiting_clarification
             and session.category

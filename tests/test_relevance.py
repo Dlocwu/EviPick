@@ -110,7 +110,7 @@ class RelevanceFlowTests(unittest.IsolatedAsyncioTestCase):
             first = await manager.chat("帮我选一台轻薄本")
             second = await manager.chat("预算6000元，办公，不用知乎，直接推荐", first.session_id)
             candidates = second.response.trace["recommendations"]
-            self.assertEqual(len(candidates), 2)
+            self.assertEqual(len(candidates), 3)
             for item in candidates:
                 self.assertIn("笔记本", item["title"])
                 self.assertIn(item["title"], second.response.answer)

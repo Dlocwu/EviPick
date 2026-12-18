@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .commerce import (
@@ -9,6 +11,26 @@ from .commerce import (
     canonical_commerce_tool_name,
 )
 from .models import TimingScore
+
+
+_STORAGE_SUFFIX_RE = re.compile(r"\s+\d+\s*(?:GB|TB)\b.*$", re.IGNORECASE)
+
+
+def _short_title_labels(title: Any, brand: Any = "") -> set:
+    """从商品标题生成可绑定的简称候选：去掉尾部容量/颜色，必要时去掉开头品牌词。"""
+    text = " ".join(str(title or "").split())
+    if not text:
+        return set()
+    short = _STORAGE_SUFFIX_RE.sub("", text).strip()
+    labels = set()
+    if short and short.lower() != text.lower():
+        labels.add(short)
+    brand_text = str(brand or "").strip()
+    if brand_text and short.lower().startswith(brand_text.lower() + " "):
+        stripped = short[len(brand_text):].strip()
+        if len(stripped) >= 4:
+            labels.add(stripped)
+    return {label for label in labels if len(label) >= 4}
 
 
 class EvidenceStore:
@@ -73,6 +95,7 @@ class EvidenceStore:
         """Bind allowed amounts to a particular offer instead of a global amount bag."""
         facts: Dict[str, Dict[str, Any]] = {}
         model_labels: Dict[str, set] = {}
+        short_title_labels: Dict[str, set] = {}
         for record in self.results.values():
             tool, data = record["tool"], record["data"]
             detail_map: Dict[str, Any] = {}
@@ -96,6 +119,11 @@ class EvidenceStore:
                 detail = detail_map.get(sku) if isinstance(detail_map.get(sku), dict) else {}
                 if detail.get("title"):
                     fact["labels"].add(str(detail["title"]))
+                brand = detail.get("brand") or item.get("brand")
+                for title in (item.get("title"), detail.get("title")):
+                    short_title_labels.setdefault(str(sku), set()).update(
+                        _short_title_labels(title, brand)
+                    )
                 aspects = item.get("aspects") if isinstance(item.get("aspects"), dict) else {}
                 detail_aspects = (
                     detail.get("aspects") if isinstance(detail.get("aspects"), dict) else {}
@@ -136,6 +164,17 @@ class EvidenceStore:
                 continue
             for label in labels:
                 if len(label.lower()) >= 4 and lower_counts.get(label.lower()) == 1:
+                    facts[str(sku)]["labels"].add(label)
+        # 标题去掉容量/成色后的简称（如「iQOO Neo10 256GB」→「iQOO Neo10」）也仅在唯一时参与绑定
+        short_counts: Dict[str, int] = {}
+        for labels in short_title_labels.values():
+            for label in labels:
+                short_counts[label.lower()] = short_counts.get(label.lower(), 0) + 1
+        for sku, labels in short_title_labels.items():
+            if str(sku) not in facts:
+                continue
+            for label in labels:
+                if short_counts.get(label.lower()) == 1:
                     facts[str(sku)]["labels"].add(label)
         return facts
 

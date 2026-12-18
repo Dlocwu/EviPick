@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import os
@@ -14,11 +15,13 @@ import urllib.request
 from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+from urllib.error import HTTPError, URLError
 
 from ..commerce import COMMERCE_SEARCH, COMMERCE_SEARCH_MODELS
 from ..registry import ToolRegistry, ToolSpec
 
 _ZHIHU_SEARCH_URL = "https://www.zhihu.com/api/v4/search_v3"
+_ZHIHU_PAGE_SIZE = 20
 _TAG_RE = re.compile(r"<[^>]+>")
 
 
@@ -47,26 +50,26 @@ def parse_zhihu_search(payload: Any, max_notes: int = 10) -> List[Dict[str, Any]
         return []
     captured_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     notes: List[Dict[str, Any]] = []
+    seen = set()
     for entry in data:
         if not isinstance(entry, dict):
             continue
         obj = entry.get("object")
         if not isinstance(obj, dict):
             continue
-        title = _clean_text(obj.get("title"))
-        if not title and isinstance(obj.get("question"), dict):
-            title = _clean_text(obj["question"].get("name"))
+        question = obj.get("question") if isinstance(obj.get("question"), dict) else {}
+        title = _clean_text(obj.get("title")) or _clean_text(question.get("name"))
         text = _clean_text(obj.get("excerpt") or obj.get("content") or "")
-        url = str(obj.get("url") or "").strip()
-        if not url and isinstance(obj.get("question"), dict):
-            qid = obj["question"].get("id")
-            if qid:
-                url = "https://www.zhihu.com/question/%s" % qid
-        if url.startswith("/"):
-            url = "https://www.zhihu.com" + url
-        note_id = str(obj.get("id") or url)
         if not title and not text:
             continue
+        url = _note_url(obj, question)
+        note_id = str(obj.get("id") or url)
+        key = note_id or url
+        if key in seen or (url and url in seen):
+            continue
+        seen.add(key)
+        if url:
+            seen.add(url)
         notes.append(
             {
                 "note_id": note_id,
@@ -81,23 +84,58 @@ def parse_zhihu_search(payload: Any, max_notes: int = 10) -> List[Dict[str, Any]
     return notes
 
 
+def _note_url(obj: Dict[str, Any], question: Dict[str, Any]) -> str:
+    url = str(obj.get("url") or "").strip()
+    if url:
+        return _absolute_url(url)
+    obj_type = str(obj.get("type") or "").lower()
+    question_url = str(question.get("url") or "").strip()
+    if question_url:
+        return _absolute_url(question_url)
+    qid = question.get("id")
+    obj_id = obj.get("id")
+    if obj_type == "answer" and qid and obj_id:
+        return "https://www.zhihu.com/question/%s/answer/%s" % (qid, obj_id)
+    if obj_type == "article" and obj_id:
+        return "https://zhuanlan.zhihu.com/p/%s" % obj_id
+    if qid:
+        return "https://www.zhihu.com/question/%s" % qid
+    if obj_type == "answer" and obj_id:
+        return "https://www.zhihu.com/answer/%s" % obj_id
+    return ""
+
+
+def _absolute_url(url: str) -> str:
+    if url.startswith("/"):
+        return "https://www.zhihu.com" + url
+    return url
+
+
 class ZhihuTools:
     """知乎口碑客户端（search_feeds / check_login_status）。"""
 
-    def __init__(self, cookie: str = "", timeout_seconds: float = 15.0) -> None:
+    def __init__(
+        self,
+        cookie: str = "",
+        timeout_seconds: float = 15.0,
+        retry_attempts: int = 2,
+        retry_delay_seconds: float = 0.5,
+    ) -> None:
         self.cookie = cookie or os.environ.get("EVIPICK_ZHIHU_COOKIE", "").strip()
         self.timeout_seconds = timeout_seconds
+        self.retry_attempts = max(1, int(retry_attempts))
+        self.retry_delay_seconds = max(0.0, float(retry_delay_seconds))
 
     async def check_login_status(self) -> bool:
         return bool(self.cookie)
 
-    def _fetch(self, keyword: str, limit: int) -> Any:
+    def _fetch(self, keyword: str, limit: int, offset: int = 0) -> Any:
         query = urllib.parse.urlencode(
             {
                 "t": "general",
                 "q": keyword,
                 "correction": 1,
-                "offset": 0,
+                "offset": offset,
                 "limit": limit,
                 "lc_idx": 0,
                 "show_all_topics": 0,
@@ -121,6 +159,51 @@ class ZhihuTools:
             body = response.read().decode("utf-8", errors="replace")
         return json.loads(body)
 
+    async def _fetch_page(self, keyword: str, limit: int, offset: int) -> Any:
+        last_error: Optional[Exception] = None
+        for attempt in range(1, self.retry_attempts + 1):
+            try:
+                payload = await asyncio.to_thread(self._fetch, keyword, limit, offset)
+            except ZhihuError:
+                raise
+            except HTTPError as exc:
+                if exc.code in {401, 403}:
+                    raise ZhihuError(
+                        "ZHIHU_NOT_LOGGED_IN: 知乎登录 Cookie 可能已失效，请更新 EVIPICK_ZHIHU_COOKIE",
+                        code="ZHIHU_NOT_LOGGED_IN",
+                    ) from exc
+                last_error = exc
+                if exc.code not in {429, 500, 502, 503, 504} or attempt >= self.retry_attempts:
+                    break
+            except (URLError, TimeoutError, OSError) as exc:
+                last_error = exc
+                if attempt >= self.retry_attempts:
+                    break
+            except (ValueError, TypeError) as exc:
+                raise ZhihuError(
+                    "ZHIHU_SEARCH_ERROR: 知乎返回内容无法解析",
+                    code="ZHIHU_SEARCH_ERROR",
+                ) from exc
+            else:
+                error_code = _payload_error_code(payload)
+                if error_code in {401, 403}:
+                    raise ZhihuError(
+                        "ZHIHU_NOT_LOGGED_IN: 知乎登录 Cookie 可能已失效，请更新 EVIPICK_ZHIHU_COOKIE",
+                        code="ZHIHU_NOT_LOGGED_IN",
+                    )
+                if error_code is not None:
+                    raise ZhihuError(
+                        "ZHIHU_SEARCH_ERROR: 知乎接口返回错误 %s" % error_code,
+                        code="ZHIHU_SEARCH_ERROR",
+                    )
+                return payload
+            if attempt < self.retry_attempts:
+                await asyncio.sleep(self.retry_delay_seconds * attempt)
+        raise ZhihuError(
+            "ZHIHU_SEARCH_ERROR: %s" % str(last_error or "未知错误")[:200],
+            code="ZHIHU_SEARCH_ERROR",
+        )
+
     async def search_feeds(
         self, keyword: str, max_notes: int = 10, _idempotency_key: str = ""
     ) -> Dict[str, Any]:
@@ -130,18 +213,56 @@ class ZhihuTools:
                 "ZHIHU_NOT_LOGGED_IN: 需要设置环境变量 EVIPICK_ZHIHU_COOKIE（知乎浏览器登录 Cookie）",
                 code="ZHIHU_NOT_LOGGED_IN",
             )
+        clean_keyword = str(keyword or "").strip()
+        if not clean_keyword:
+            raise ZhihuError("ZHIHU_SEARCH_ERROR: 搜索关键词不能为空", code="ZHIHU_SEARCH_ERROR")
         limit = max(1, min(int(max_notes), 30))
-        try:
-            payload = self._fetch(keyword, limit)
-        except Exception as exc:  # noqa: BLE001
-            raise ZhihuError("ZHIHU_SEARCH_ERROR: %s" % str(exc)[:200], code="ZHIHU_SEARCH_ERROR") from exc
-        notes = parse_zhihu_search(payload, max_notes=limit)
+        notes: List[Dict[str, Any]] = []
+        seen = set()
+        offset = 0
+        while len(notes) < limit:
+            page_size = min(_ZHIHU_PAGE_SIZE, limit - len(notes))
+            payload = await self._fetch_page(clean_keyword, page_size, offset)
+            page_notes = parse_zhihu_search(payload, max_notes=page_size)
+            added = 0
+            for note in page_notes:
+                key = note.get("note_id") or note.get("url")
+                if key in seen:
+                    continue
+                seen.add(key)
+                notes.append(note)
+                added += 1
+                if len(notes) >= limit:
+                    break
+            if not page_notes or added == 0 or _search_is_end(payload, page_size):
+                break
+            offset += len(page_notes)
         return {
             "items": notes,
             "total": len(notes),
-            "keyword": keyword,
+            "keyword": clean_keyword,
             "source": "zhihu_search",
         }
+
+
+def _payload_error_code(payload: Any) -> Optional[int]:
+    if not isinstance(payload, dict):
+        return None
+    error = payload.get("error")
+    if not isinstance(error, dict):
+        return None
+    code = error.get("code")
+    return code if isinstance(code, int) else None
+
+
+def _search_is_end(payload: Any, page_size: int) -> bool:
+    if not isinstance(payload, dict):
+        return True
+    paging = payload.get("paging")
+    if isinstance(paging, dict) and paging.get("is_end") is True:
+        return True
+    data = payload.get("data")
+    return isinstance(data, list) and len(data) < page_size
 
 
 async def extract_models(
@@ -248,7 +369,6 @@ class CommerceModelSearchTools:
         models: List[Dict[str, Any]],
         price_min: Optional[int] = None,
         price_max: Optional[int] = None,
-        allow_browser_fallback: bool = False,
         _idempotency_key: str = "",
     ) -> Dict[str, Any]:
         items: List[Dict[str, Any]] = []
@@ -257,8 +377,6 @@ class CommerceModelSearchTools:
             if not name or not model.get("evidence_urls"):
                 continue
             args: Dict[str, Any] = {"keyword": name, "sort_by": "comment_score", "page_size": 8}
-            if allow_browser_fallback:
-                args["allow_browser_fallback"] = True
             if isinstance(price_min, int):
                 args["price_min"] = price_min
             if isinstance(price_max, int):
@@ -308,20 +426,34 @@ def _model_names(text: str) -> List[str]:
         r"(?:vivo\s*)?X\d{2,3}(?:\s*(?:Pro Max|Pro|Ultra|s))?",
         r"(?:荣耀\s*)?Magic\s*\d(?:\s*(?:Pro|Ultimate|RSR))?",
         r"(?:三星\s*)?Galaxy\s*[SZA]\d{1,2}(?:\s*(?:Ultra|Plus|FE))?",
+        r"(?:索尼\s*)?(?:WH|WF)-?\d{3,4}[A-Za-z]{1,3}\d{0,2}",
+        r"(?:索尼\s*)?(?:WH|WF)-?[A-Za-z]{1,2}\d{3,4}[A-Za-z]?",
+        r"(?:Bose\s*)?(?:QC\s*(?:Ultra|45|35|25|Earbuds(?:\s*II)?)|QuietComfort\s*(?:Ultra|45|35|25))",
+        r"(?:森海塞尔\s*)?Momentum\s*(?:True Wireless\s*[1-4]?|[1-4])",
+        r"(?:索尼\s*)?(?:A7\s*[MRC]\d?|A7\s*[23]|A6\d{3}|ZV-?E?\d{1,2})",
+        r"(?:佳能\s*|Canon\s*)(?:EOS\s*)?(?:R\d{1,2}(?:\s*Mark\s*II)?|M\d{2}(?:\s*Mark\s*II)?)",
+        r"(?:尼康\s*|Nikon\s*)(?:Z\s?\d{1,2}(?:\s*II)?|Z\s?[fFcC])",
+        r"(?:富士\s*|Fujifilm\s*)X-?(?:T|S|A)\d{1,2}",
+        r"(?:大疆\s*|DJI\s*)?(?:Osmo\s*Pocket\s*\d|Mavic\s*\d(?:\s*Pro)?)",
+        r"(?:大疆\s*|DJI\s*)(?:Mini\s*\d(?:\s*Pro)?|Air\s*\dS?)",
+        r"(?:戴森\s*|Dyson\s*)(?:V\d{1,2}|HD\d{2}|Supersonic|Airwrap)",
+        r"(?:索尼\s*)?(?:PlayStation\s*[45]|PS5)",
+        r"(?:任天堂\s*)?Switch\s*(?:OLED|Lite|2)",
+        r"(?:微软\s*)?Xbox\s*Series\s*[XS]",
     ]
     found: List[str] = []
     for pattern in patterns:
         for match in re.finditer(pattern, normalized, re.IGNORECASE):
             name = re.sub(r"\s+", " ", match.group(0)).strip(" -，。；:：")
             name = _canonical_model(name)
-            if len(name) >= 4 and name not in found:
+            if len(name) >= 3 and name not in found:
                 found.append(name)
     return found
 
 
 def _canonical_model(name: str) -> str:
     name = re.sub(
-        r"^(苹果|华为|小米|三星|荣耀|OPPO|vivo)\s+(?=[A-Za-z])",
+        r"^(苹果|华为|小米|三星|荣耀|OPPO|vivo|索尼|佳能|尼康|富士|大疆|戴森|任天堂)\s+(?=[A-Za-z])",
         r"\1",
         name,
     )
@@ -358,9 +490,30 @@ def _canonical_model(name: str) -> str:
         "find": "OPPO",
         "magic": "荣耀",
         "galaxy": "三星",
+        "wh-": "索尼",
+        "wf-": "索尼",
+        "a7": "索尼",
+        "a6": "索尼",
+        "zv": "索尼",
+        "playstation": "索尼",
+        "ps5": "索尼",
+        "eos": "佳能",
+        "osmo": "大疆",
+        "mavic": "大疆",
+        "dyson": "戴森",
+        "qc": "Bose ",
+        "quietcomfort": "Bose ",
+        "momentum": "森海塞尔",
+        "switch": "任天堂",
+        "xbox": "微软",
     }
     lower = name.lower()
-    known_brands = ("联想", "华硕", "机械革命", "苹果", "华为", "惠普", "戴尔", "小米", "三星", "oppo", "vivo", "荣耀")
+    known_brands = (
+        "联想", "华硕", "机械革命", "苹果", "华为", "惠普", "戴尔", "小米", "三星",
+        "oppo", "vivo", "荣耀", "索尼", "佳能", "尼康", "富士", "大疆", "戴森",
+        "任天堂", "微软", "bose", "森海塞尔", "sony", "canon", "nikon", "fujifilm",
+        "dji", "dyson", "nintendo", "sennheiser",
+    )
     if not lower.startswith(known_brands):
         for product_line, brand in prefixes.items():
             if lower.startswith(product_line):

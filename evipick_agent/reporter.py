@@ -77,23 +77,24 @@ class DeterministicReporter:
         product = goal.category or goal.keyword or "这个品类"
         if kind == "shopping_budget_required":
             return Answer(
-                "你想买%s，预算大概是多少？如果预算不设上限，也可以直接说“预算不限”。"
+                "想买%s的话，预算大概是多少？没上限直接说“预算不限”就行。"
                 % product
             )
         if kind == "shopping_preference_required":
             return Answer(
-                "你购买%s时最在意什么规格或使用场景？" % product
+                "买%s的话，你最看重什么？比如使用场景、尺寸或某个功能。"
+                % product
             )
         if kind == "shopping_profile_and_zhihu_consent":
             return Answer(
-                "你想买%s。主要是办公、游戏、设计剪辑还是便携使用？"
-                "如果你还没想好，我也可以先搜索知乎公开问答，统计有来源链接的 Top3 具体型号，再去当前商品源逐款查价格。需要我这样查吗？"
+                "买%s主要拿来做什么？办公、游戏、剪视频还是带出门用？"
+                "要是还没想好，我也可以先去知乎翻翻大家的真实体验，挑出有原回答链接的型号再帮你查价，要这样查吗？"
                 % product
             )
         if kind == "zhihu_consent_required":
             return Answer(
-                "没关系。需要我先搜索知乎公开问答，统计带原回答链接的 Top3 具体型号，"
-                "再去当前商品源逐款查询价格吗？你也可以说“不用，直接查商品源”。"
+                "行，那要不要我先去知乎搜一圈公开问答，整理出有原回答链接的型号，再逐个查价？"
+                "不想看口碑就直接说“不用，直接查商品源”。"
             )
         return self.create(goal, EvidenceStore())
 

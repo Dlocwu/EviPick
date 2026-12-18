@@ -37,6 +37,34 @@ def _is_budget_restatement(text: str, start: int, end: int = 0) -> bool:
     return any(word in after for word in ("以内", "以下", "左右", "上下", "预算"))
 
 
+_DIFFERENCE_HINTS = ("省", "便宜", "少花", "差价", "差", "低")
+
+
+def _is_price_difference(
+    text: str,
+    start: int,
+    end: int,
+    cents: int,
+    currency: str,
+    evidence: EvidenceStore,
+) -> bool:
+    """「比某款省/便宜 300 元」这类价差是两款 evidence 价格之差，不是独立报价。"""
+    before = text[max(0, start - 12):start]
+    after = text[end:end + 8] if end else ""
+    if not any(hint in before for hint in _DIFFERENCE_HINTS) and "预算" not in after:
+        return False
+    prices = sorted(
+        amount
+        for known_currency, amount in evidence.currency_prices
+        if known_currency == currency and amount > 0
+    )
+    return any(
+        high - low == cents
+        for index, high in enumerate(prices)
+        for low in prices[:index]
+    )
+
+
 class Verifier:
     def check(self, draft: Answer, evidence: EvidenceStore) -> Verdict:
         issues = []
@@ -68,6 +96,10 @@ class Verifier:
             traceable = (evidence.can_trace_currency_price(currency, cents) if evidence.currency_prices
                          else evidence.can_trace_price(cents))
             if not traceable:
+                if _is_price_difference(
+                    draft.text, match.start(), match.end(), cents, currency, evidence
+                ):
+                    continue
                 issues.append(Issue("UNTRACEABLE_PRICE", "BLOCK", raw))
                 continue
             # A source URL may follow the price in the same sentence/table row.

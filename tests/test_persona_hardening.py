@@ -89,6 +89,28 @@ class VerifierHardeningTests(unittest.TestCase):
         verdict = Verifier().check(Answer("iPhone 12 是首选 — USD 449.99"), evidence)
         self.assertTrue(verdict.passed, [i.code for i in verdict.issues])
 
+    def test_price_difference_between_evidence_products_is_allowed(self):
+        evidence = EvidenceStore()
+        evidence.add("search", "commerce_search", {"items": [
+            {"sku_id": "a", "title": "iQOO Neo10 256GB", "current_price_cents": 279900, "currency": "CNY"},
+            {"sku_id": "b", "title": "Redmi K80 256GB", "current_price_cents": 249900, "currency": "CNY"},
+        ]})
+        verdict = Verifier().check(Answer(
+            "优先推荐 iQOO Neo10，2799 元。另一个备选是 Redmi K80，2499 元，比 iQOO Neo10 省 300 元。"
+        ), evidence)
+        self.assertTrue(verdict.passed, [i.code for i in verdict.issues])
+
+    def test_fake_price_difference_is_still_rejected(self):
+        evidence = EvidenceStore()
+        evidence.add("search", "commerce_search", {"items": [
+            {"sku_id": "a", "title": "iQOO Neo10 256GB", "current_price_cents": 279900, "currency": "CNY"},
+            {"sku_id": "b", "title": "Redmi K80 256GB", "current_price_cents": 249900, "currency": "CNY"},
+        ]})
+        verdict = Verifier().check(Answer(
+            "优先推荐 iQOO Neo10，2799 元。另一个备选是 Redmi K80，2499 元，比 iQOO Neo10 省 400 元。"
+        ), evidence)
+        self.assertFalse(verdict.passed)
+
     def test_shared_model_short_name_is_not_used_for_binding(self):
         evidence = EvidenceStore()
         evidence.add("search", "commerce_search", {"items": [

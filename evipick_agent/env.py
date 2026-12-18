@@ -15,7 +15,7 @@ def load_dotenv(
     if not target.is_file():
         return False
     file_values = {}
-    for line_number, raw_line in enumerate(target.read_text(encoding="utf-8").splitlines(), 1):
+    for line_number, raw_line in enumerate(target.read_text(encoding="utf-8-sig").splitlines(), 1):
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue

@@ -9,7 +9,7 @@ export function formatDate(value?: string): string {
   if (!value) return '暂无记录';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('zh-CN', {
-    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai',
   }).format(date);
 }
 const statuses: Record<string, string> = { active: '观察中', triggered: '已达到目标', cancelled: '已取消' };

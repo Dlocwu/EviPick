@@ -326,8 +326,7 @@ class EbayBrowseClientTests(unittest.IsolatedAsyncioTestCase):
             first.response.trace["llm"]["platform_selection"],
             "runtime_default",
         )
-        self.assertIn("当前商品源已启用", first.response.answer)
-        self.assertIn("eBay（EBAY_US）", first.response.answer)
+        self.assertNotIn("当前商品源已启用", first.response.answer)
         self.assertIn("预算大概是多少", first.response.answer)
         self.assertEqual(first.response.trace["tools"], [])
         self.assertEqual(self.transport.calls, [])

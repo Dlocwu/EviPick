@@ -1,5 +1,5 @@
 import type { Conversation, Mode, Reply, Turn } from '../types';
-import { cents, phase, record, safeUrl, string, strings } from './normalize';
+import { cents, phase, record, safeImageUrl, safeUrl, string, strings } from './normalize';
 
 const KEY = 'evipick.conversations.v1';
 const ACTIVE_KEY = 'evipick.active.v1';
@@ -16,8 +16,9 @@ function storedReply(value: unknown): Reply | undefined {
       if (!string(item.title)) return [];
       return [{ id: string(item.id) || String(item.title), title: String(item.title), url: safeUrl(item.url),
         priceCents: cents(item.priceCents), currency: string(item.currency), condition: string(item.condition),
+        features: strings(item.features),
         originalPriceCents: cents(item.originalPriceCents), shippingCostCents: cents(item.shippingCostCents),
-        shippingCurrency: string(item.shippingCurrency), imageUrl: safeUrl(item.imageUrl),
+        shippingCurrency: string(item.shippingCurrency), imageUrl: safeImageUrl(item.imageUrl),
         shopName: string(item.shopName), priceScope: string(item.priceScope),
         observedAt: string(item.observedAt), source: string(item.source) }];
     }) : [],

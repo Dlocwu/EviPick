@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 from evipick_agent.conversation import ConversationManager
 from evipick_agent.models import AgentResponse, Intent
-from evipick_agent.persona_flow import PersonaFlow
+from evipick_agent.persona_flow import PersonaFlow, _natural_persona_answer
+from evipick_agent.persona_ranking import get_persona
 
 
 class FakeRouter:
@@ -63,6 +64,31 @@ def _make_flow():
     return PersonaFlow(manager), agent
 
 
+class NaturalPersonaAnswerTests(unittest.TestCase):
+    def test_reference_style_answer_uses_features_and_price_gap(self):
+        persona = get_persona("dami")
+        recs = [
+            {"title": "iQOO Neo10 256GB", "current_price_cents": 279900, "currency": "CNY", "features": ["拍照", "性能"]},
+            {"title": "Redmi K80 256GB", "current_price_cents": 249900, "currency": "CNY", "features": ["拍照", "续航"]},
+            {"title": "realme GT7 256GB", "current_price_cents": 299900, "currency": "CNY", "features": ["拍照", "续航"]},
+        ]
+        answer = _natural_persona_answer(persona, recs)
+        self.assertIn("优先推荐 iQOO Neo10，2799 元", answer)
+        self.assertIn("核心优势是拍照和性能", answer)
+        self.assertIn("适合对综合体验有要求的人", answer)
+        self.assertIn("另一个备选是 Redmi K80，2499 元，比iQOO Neo10省300 元", answer)
+        self.assertIn("第三款备选是 realme GT7，2999 元", answer)
+        self.assertIn(persona.catchphrase, answer)
+
+    def test_missing_features_does_not_invent_specs(self):
+        persona = get_persona("jike")
+        recs = [{"title": "某型号 256GB", "current_price_cents": 199900, "currency": "CNY"}]
+        answer = _natural_persona_answer(persona, recs)
+        self.assertIn("优先推荐 某型号，1999 元", answer)
+        self.assertIn("核心优势是性能", answer)
+        self.assertNotIn("备选", answer)
+
+
 class PersonaFlowTests(unittest.IsolatedAsyncioTestCase):
     async def test_first_request_presents_five_personas_without_agent_call(self):
         flow, agent = _make_flow()
@@ -71,6 +97,15 @@ class PersonaFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.response.trace["workflow_stage"], "awaiting_persona_selection")
         self.assertIn("5 位带货博主", result.response.answer)
         self.assertIn("大米", result.response.answer)
+        quick_replies = result.response.trace["quick_replies"]
+        self.assertEqual(quick_replies["kind"], "persona_selection")
+        self.assertEqual(len(quick_replies["options"]), 5)
+        self.assertEqual(quick_replies["options"][0]["reply"], "1")
+        self.assertEqual(quick_replies["options"][0]["name"], "大米")
+        self.assertIn("catchphrase", quick_replies["options"][0])
+        self.assertEqual(quick_replies["options"][0]["avatar"], "/avatars/dami.jpg")
+        self.assertTrue(quick_replies["options"][0]["tags"])
+        self.assertEqual(quick_replies["options"][0]["dominant_dimension"], "imaging")
 
     async def test_select_persona_ranks_recommendations(self):
         flow, agent = _make_flow()
@@ -85,18 +120,41 @@ class PersonaFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(len(recs), 3)
         self.assertEqual([rec["rank"] for rec in recs], list(range(1, len(recs) + 1)))
         self.assertIn("persona_score", recs[0])
-        self.assertIn("按自己的偏好", selected.response.answer)
-        self.assertIn(persona["name"], selected.response.answer)
+        self.assertIn("优先推荐", selected.response.answer)
+        self.assertIn("备选", selected.response.answer)
+        self.assertIn("省", selected.response.answer)
+        self.assertIn(persona["catchphrase"], selected.response.answer)
 
     async def test_cold_start_questions_then_tag_answers(self):
         flow, agent = _make_flow()
         first = await flow.chat("帮我看看买什么")
         self.assertEqual(first.response.trace["workflow_stage"], "awaiting_persona_cold_start")
         self.assertIn("两个小问题", first.response.answer)
+        quick_replies = first.response.trace["quick_replies"]
+        self.assertEqual(quick_replies["kind"], "cold_start_questions")
+        self.assertEqual(len(quick_replies["questions"]), 2)
+        self.assertEqual(
+            [option["label"] for option in quick_replies["questions"][0]["options"]],
+            ["划算", "好用", "参数性能", "不翻车", "拍照"],
+        )
+        self.assertTrue(
+            all(option.get("subtitle") for option in quick_replies["questions"][0]["options"])
+        )
         second = await flow.chat("划算，3-5千", first.session_id)
         self.assertEqual(second.response.trace["workflow_stage"], "awaiting_persona_selection")
         self.assertIn("5 位带货博主", second.response.answer)
         self.assertEqual(agent.calls, [])
+
+    async def test_cold_start_answer_preserves_original_need(self):
+        flow, agent = _make_flow()
+        first = await flow.chat("我要一部手机")
+        self.assertEqual(first.response.trace["workflow_stage"], "awaiting_persona_cold_start")
+        await flow.chat("拍照，3-5千", first.session_id)
+        await flow.chat("1", first.session_id)
+        self.assertEqual(len(agent.calls), 1)
+        self.assertIn("我要一部手机", agent.calls[0])
+        self.assertIn("预算5000元", agent.calls[0])
+        self.assertIn("拍照，3-5千", agent.calls[0])
 
     async def test_auto_pick_selects_first_candidate(self):
         flow, agent = _make_flow()
@@ -129,6 +187,7 @@ class PersonaFlowTests(unittest.IsolatedAsyncioTestCase):
         persona_context = agent.contexts[0].get("persona")
         self.assertEqual(persona_context["persona_id"], "dami")
         self.assertEqual(persona_context["name"], "大米")
+        self.assertIn("voice", persona_context)
         self.assertIn("imaging", persona_context["weights"])
 
     async def test_switch_persona_by_name_reuses_last_need(self):
@@ -139,7 +198,7 @@ class PersonaFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(agent.calls), 2)
         self.assertEqual(agent.calls[1], "预算4000买手机，拍照好一点")
         self.assertEqual(switched.response.trace["persona"]["persona_id"], "jike")
-        self.assertIn("极客", switched.response.answer)
+        self.assertIn("先看 SOC 和散热规格", switched.response.answer)
         self.assertEqual(agent.contexts[1]["persona"]["persona_id"], "jike")
 
     async def test_switch_persona_phrase_presents_cards(self):
@@ -217,6 +276,64 @@ class PersonaPersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(persona_context["persona_id"], "dami")
         saved_profile = repository.records[first.session_id]["context"]["persona"]["profile"]
         self.assertIn("imaging", saved_profile["tendency"])
+
+
+class MultiTurnAdjustmentTests(unittest.IsolatedAsyncioTestCase):
+    async def _start_phone_flow(self):
+        from evipick_agent.agent import EviPickAgent
+        from evipick_agent.tools import build_mock_registry
+
+        flow = PersonaFlow(
+            ConversationManager(
+                EviPickAgent(build_mock_registry(), data_source="mock_ebay")
+            )
+        )
+        first = await flow.chat("预算3000元，想买一部拍照好一点的手机")
+        session_id = first.session_id
+        await flow.chat("1", session_id)
+        return flow, session_id
+
+    async def test_feature_budget_and_brand_adjustments_chain(self):
+        flow, session_id = await self._start_phone_flow()
+
+        feature_turn = await flow.chat("更看重续航", session_id)
+        recs = feature_turn.response.trace["recommendations"]
+        self.assertTrue(recs)
+        self.assertIn("续航", recs[0].get("features") or [])
+
+        budget_turn = await flow.chat("预算降到2500以内", session_id)
+        self.assertEqual(
+            [rec["sku_id"] for rec in budget_turn.response.trace["recommendations"]],
+            ["PH-002"],
+        )
+
+        excluded_turn = await flow.chat("不要红米", session_id)
+        self.assertEqual(
+            excluded_turn.response.trace["workflow_stage"],
+            "persona_adjusted_no_match",
+        )
+        self.assertIn("没筛到合适的", excluded_turn.response.answer)
+
+        relaxed_turn = await flow.chat("预算3000以内", session_id)
+        relaxed = relaxed_turn.response.trace["recommendations"]
+        self.assertTrue(relaxed)
+        self.assertTrue(all("Redmi" not in rec["title"] for rec in relaxed))
+
+    async def test_category_switch_keeps_persona_and_returns_new_cards(self):
+        flow, session_id = await self._start_phone_flow()
+
+        switched = await flow.chat("换成耳机，预算1000以内", session_id)
+        recs = switched.response.trace["recommendations"]
+        self.assertTrue(recs)
+        self.assertTrue(all("耳机" in rec["title"] for rec in recs))
+        self.assertEqual(switched.response.trace["persona"]["persona_id"], "dami")
+
+    async def test_attribute_question_stays_followup_not_adjustment(self):
+        flow, session_id = await self._start_phone_flow()
+
+        answer = await flow.chat("它拍照怎么样", session_id)
+        self.assertEqual(answer.response.trace["workflow_stage"], "persona_followup")
+        self.assertIn("拍照", answer.response.answer)
 
 
 if __name__ == "__main__":

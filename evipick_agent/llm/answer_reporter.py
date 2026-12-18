@@ -43,14 +43,16 @@ _DIMENSION_LABELS: Dict[str, str] = {
 
 
 def _persona_instruction(persona: Optional[Dict[str, Any]]) -> str:
-    """把角色 persona 转成克制的人设指令；角色只改措辞和展示顺序，不改事实。"""
+    """把角色 persona 转成鲜活但守事实的人设指令；角色只改措辞和展示顺序，不改事实。"""
     if not isinstance(persona, dict) or not persona.get("name"):
         return ""
     parts = ["当前以带货博主角色「%s」的口吻回答。" % persona["name"]]
     if persona.get("tagline"):
         parts.append("人设：%s。" % persona["tagline"])
     if persona.get("catchphrase"):
-        parts.append("口头禅：%s（可自然融入一次）。" % persona["catchphrase"])
+        parts.append("口头禅：%s（自然融入一次即可，不要硬塞）。" % persona["catchphrase"])
+    if persona.get("voice"):
+        parts.append("说话风格：%s" % persona["voice"])
     weights = persona.get("weights")
     if isinstance(weights, dict) and weights:
         top = sorted(
@@ -69,11 +71,23 @@ def _persona_instruction(persona: Optional[Dict[str, Any]]) -> str:
         if titles:
             parts.append("推荐展示顺序按角色偏好排序，依次为：%s；请按此顺序展示，不要调换。" % "；".join(titles))
     parts.append(
-        "排序依据可以表述为角色偏好权重（如“按我更看重的影像偏好排序”），"
-        "但不得断言某款商品在某维度实测更强/更弱，除非 evidence 明确支持；"
-        "证据不足时改用偏好表述（如“更符合你这次偏好的方向”）。"
+        "回答结构：有 2-3 个推荐时，第一句直接给主推——"
+        "“这几款里我优先推荐 <型号>，<价格>，核心优势是 <优势>，适合 <人群>。”"
+        "之后按 persona.ranked 顺序每款备选各一句：“另一个备选是 <型号>，<价格>，"
+        "比主推省 <价差>，核心优势是 <优势>，适合 <人群>。”第三款用“第三款备选是 …”。"
+        "只有一款时直接给结论。"
+        "价差只能来自 ranked.saves_vs_top_cents 或 evidence 中两款价格相减，没有就不提；"
+        "核心优势只能从该商品 evidence 的 features/aspects/标题事实或角色偏好维度提炼，"
+        "不得编造芯片、屏幕、像素、续航小时数等 evidence 未出现的参数；"
+        "适合人群是基于需求和角色偏好给出的建议，用“适合…”表述，不要写成实测结论。"
+        "价格使用 evidence 的币种，人民币整元写“2799 元”，同一款只报一次，"
+        "不要写“标注售价2799元”这类重复表达。"
+        "整体像真人博主跟朋友聊天：口语化、有态度，可以自然融入一次口头禅，"
+        "三款控制在三句话左右，不列长清单、不写免责声明和结尾套话；"
+        "排序理由可用角色偏好表述，但不得断言某款商品在某维度实测更强/更弱，除非 evidence 明确支持；"
+        "没有依据的维度直接不提，也不要写“证据里没有…所以不…”“这次返回的证据…”这类话。"
         "角色只改变措辞和展示顺序，不得编造或修改 evidence 中的事实、价格和链接；"
-        "人设要克制，不满嘴网络梗、不强行推销。"
+        "不油腻、不堆网络烂梗、不强行推销。"
     )
     return "".join(parts)
 
@@ -81,7 +95,7 @@ def _persona_instruction(persona: Optional[Dict[str, Any]]) -> str:
 def _persona_payload(persona: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if not isinstance(persona, dict) or not persona.get("name"):
         return None
-    allowed = ("persona_id", "name", "tagline", "catchphrase", "weights", "ranked")
+    allowed = ("persona_id", "name", "tagline", "catchphrase", "voice", "weights", "ranked")
     payload = {key: persona.get(key) for key in allowed if persona.get(key) is not None}
     return payload or None
 

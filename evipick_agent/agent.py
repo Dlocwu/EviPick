@@ -589,7 +589,6 @@ class EviPickAgent:
         goal = _apply_conversation_constraints(goal, conversation_context)
         source_platform = self.policy_router.source_platform(self.data_source)
         platform_confirmation = context.get("platform_confirmation")
-        default_platform_notice: Optional[str] = None
         if (
             context.get("phase") == "awaiting_platform_confirmation"
             and platform_confirmation is False
@@ -630,12 +629,6 @@ class EviPickAgent:
         ):
             goal = replace(goal, platform=source_platform)
             llm_trace["platform_selection"] = "runtime_default"
-            if source_platform == "ebay":
-                marketplace_id = os.environ.get("EBAY_MARKETPLACE_ID", "EBAY_US")
-                default_platform_notice = (
-                    "当前商品源已启用%s。"
-                    % _platform_label(source_platform, marketplace_id)
-                )
         if (
             context.get("phase") == "awaiting_commerce_confirmation"
             and context.get("commerce_confirmation") is True
@@ -1125,8 +1118,6 @@ class EviPickAgent:
                 draft = safe_draft
             else:
                 draft = Answer("本轮回答未能通过证据核验，暂时无法给出可靠结论。请补充具体商品或稍后重试。")
-        if default_platform_notice:
-            draft = Answer(default_platform_notice + "\n\n" + draft.text)
         response = AgentResponse(
             run_id=run_id,
             intent=goal.intent,
@@ -1453,6 +1444,7 @@ async def _persona_answer_payload(
     payload.setdefault("name", persona.name)
     payload.setdefault("tagline", persona.tagline)
     payload.setdefault("catchphrase", persona.catchphrase)
+    payload.setdefault("voice", persona.voice)
     payload["weights"] = dict(persona.weights)
 
     items: list = []
@@ -1500,15 +1492,62 @@ async def _persona_answer_payload(
         )
     except Exception:  # noqa: BLE001 - 排序失败时保留角色人设，不阻断回答
         return payload
-    payload["ranked"] = [
-        {
+    items_by_sku = {
+        str(item["sku_id"]): item for item in items if isinstance(item, dict) and item.get("sku_id")
+    }
+
+    def _price_cents(item: Any) -> Optional[int]:
+        cents = item.get("current_price_cents") if isinstance(item, dict) else None
+        if isinstance(cents, int) and not isinstance(cents, bool) and cents >= 0:
+            return cents
+        return None
+
+    recommendations = ranking.get("recommendations", [])
+    top_item = (
+        items_by_sku.get(str(recommendations[0].get("sku_id")))
+        if recommendations and isinstance(recommendations[0], dict)
+        else None
+    )
+    top_cents = _price_cents(top_item)
+    top_currency = str((top_item or {}).get("currency") or "").strip().upper()
+    ranked_payload = []
+    for entry in recommendations:
+        if not isinstance(entry, dict):
+            continue
+        sku = str(entry.get("sku_id") or "")
+        source = items_by_sku.get(sku) or {}
+        ranked_entry: Dict[str, Any] = {
             "rank": entry.get("rank"),
             "sku_id": entry.get("sku_id"),
             "title": entry.get("title"),
             "score": entry.get("score"),
         }
-        for entry in ranking.get("recommendations", [])
-    ]
+        cents = _price_cents(source)
+        currency = str(source.get("currency") or "").strip().upper()
+        if cents is not None:
+            ranked_entry["current_price_cents"] = cents
+        if currency:
+            ranked_entry["currency"] = currency
+        features = [
+            str(feature).strip()
+            for feature in (source.get("features") or [])
+            if str(feature).strip()
+        ]
+        if features:
+            ranked_entry["features"] = features[:5]
+        condition = str(source.get("condition") or "").strip()
+        if condition:
+            ranked_entry["condition"] = condition
+        if (
+            cents is not None
+            and top_cents is not None
+            and currency
+            and currency == top_currency
+            and top_cents > cents
+        ):
+            ranked_entry["saves_vs_top_cents"] = top_cents - cents
+        ranked_payload.append(ranked_entry)
+    payload["ranked"] = ranked_payload
     payload["pool_count"] = ranking.get("pool", {}).get("count")
     payload["llm_scored"] = bool(llm_scores)
     return payload
@@ -1581,12 +1620,13 @@ def _presented_recommendations(
             "title": str(item.get("title")),
             "material_url": item.get("material_url") or item.get("source_url"),
             "currency": currency,
-            "condition": item.get("condition"),
+            "condition": detail_info.get("condition") or item.get("condition"),
             "img_url": item.get("img_url"),
             "shop_name": item.get("shop_name"),
             "brand": detail_info.get("brand") or item.get("brand"),
             "color": detail_info.get("color") or item.get("color"),
             "aspects": detail_info.get("aspects") or item.get("aspects") or {},
+            "features": item.get("features") or detail_info.get("features") or [],
             "source": item.get("source") or item.get("price_source") or search_data.get("source"),
             "price_scope": quote.get("price_scope") or quote_data.get("price_scope") or search_data.get("price_scope"),
             "observed_at": quote.get("observed_at") or quote_data.get("observed_at"),

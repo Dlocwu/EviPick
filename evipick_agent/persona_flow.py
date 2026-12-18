@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import re
 import threading
 import uuid
 from dataclasses import dataclass, field
@@ -37,7 +38,12 @@ from .persona_matching import (
     match_personas,
     needs_cold_start_questions,
 )
-from .persona_ranking import get_persona, list_personas, recommend_for_persona
+from .persona_ranking import (
+    DIMENSION_LABELS,
+    get_persona,
+    list_personas,
+    recommend_for_persona,
+)
 from .router import extract_budget
 
 _BUDGET_OPTION_LABELS = {
@@ -45,6 +51,12 @@ _BUDGET_OPTION_LABELS = {
     "1-3千": "medium",
     "3-5千": "medium",
     "5千以上": "low",
+}
+_BUDGET_OPTION_HINTS = {
+    "千元内": "预算1000元",
+    "1-3千": "预算3000元",
+    "3-5千": "预算5000元",
+    "5千以上": "预算5000元以上",
 }
 _AUTO_PICK_PHRASES = ("你帮我选", "你选", "随便", "第一个", "第1个", "就第一个")
 
@@ -57,6 +69,9 @@ class PersonaState:
     awaiting_cold_start: bool = False
     candidates: List[Dict[str, Any]] = field(default_factory=list)
     pending_message: Optional[str] = None
+    adjust_features: List[str] = field(default_factory=list)
+    excluded_terms: List[str] = field(default_factory=list)
+    required_brand: Optional[str] = None
 
 
 def parse_persona_selection(
@@ -102,6 +117,49 @@ def format_cold_start_questions() -> str:
     return "\n".join(lines)
 
 
+def cold_start_quick_replies() -> Dict[str, Any]:
+    """供前端渲染为选项卡片的冷启动问题结构。"""
+    return {
+        "kind": "cold_start_questions",
+        "questions": [
+            {
+                "id": question["id"],
+                "question": question["question"],
+                "multi": question["id"] == "focus",
+                "options": [
+                    {"label": option["label"], "subtitle": option.get("subtitle", "")}
+                    for option in question["options"]
+                ],
+            }
+            for question in COLD_START_QUESTIONS
+        ],
+    }
+
+
+def persona_selection_quick_replies(
+    candidates: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """供前端渲染为角色卡片的结构，reply 可直接作为用户消息发送。"""
+    return {
+        "kind": "persona_selection",
+        "options": [
+            {
+                "index": index,
+                "persona_id": entry.get("persona_id"),
+                "name": entry.get("name"),
+                "tagline": entry.get("tagline"),
+                "avatar": "/avatars/%s.jpg" % entry.get("persona_id"),
+                "catchphrase": entry.get("catchphrase"),
+                "tags": list(entry.get("tags") or []),
+                "dominant_dimension": entry.get("dominant_dimension"),
+                "match_score": entry.get("match_score"),
+                "reply": str(index),
+            }
+            for index, entry in enumerate(candidates, 1)
+        ],
+    }
+
+
 def format_persona_cards(candidates: List[Dict[str, Any]]) -> str:
     lines = ["按你的需求，为你挑了这 5 位带货博主（回复序号或名字选择一位）："]
     for index, entry in enumerate(candidates, 1):
@@ -119,12 +177,644 @@ def format_persona_cards(candidates: List[Dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def _price_text(item: Dict[str, Any]) -> str:
-    cents = item.get("current_price_cents")
+_DIMENSION_LABELS = {
+    "cost_performance": "性价比",
+    "performance": "性能",
+    "imaging": "拍照",
+    "experience_reputation": "日常体验",
+    "brand_quality": "品牌品质",
+    "design": "外观设计",
+}
+
+_FEATURE_AUDIENCE = {
+    "拍照": "爱拍照记录的人",
+    "影像": "爱拍照记录的人",
+    "性能": "看重流畅和游戏体验的人",
+    "续航": "经常在外怕没电的人",
+    "降噪": "通勤想安静的人",
+    "无线": "不喜欢被线缠着的人",
+    "办公": "日常办公的人",
+    "便携": "经常带出门的人",
+    "轻薄": "经常带出门的人",
+    "游戏": "常打游戏的人",
+    "静音": "在办公室或宿舍用的人",
+    "追剧": "爱追剧的人",
+    "学习": "学生党或备考的人",
+    "旅行": "出门旅行的人",
+    "入门": "刚入门的人",
+    "通勤": "每天通勤的人",
+    "浅色": "喜欢浅色系的人",
+    "矮轴": "想要轻薄手感的人",
+}
+
+
+def _short_model_name(title: Any) -> str:
+    text = str(title or "").strip()
+    if not text:
+        return "这款"
+    short = re.sub(r"\s+\d+\s*(?:GB|TB)\b.*$", "", text, flags=re.IGNORECASE).strip()
+    short = re.sub(r"\s*(?:标准版|官方标配|全新|国行)\s*$", "", short).strip()
+    return short or text
+
+
+def _money_text(cents: Any, currency: Any) -> str:
     if not isinstance(cents, int) or isinstance(cents, bool) or cents < 0:
         return "价格待确认"
-    currency = str(item.get("currency") or "USD").upper()
-    return "%s %.2f" % (currency, cents / 100.0)
+    code = str(currency or "USD").upper()
+    amount = cents / 100.0
+    number = "%d" % amount if float(amount).is_integer() else ("%.2f" % amount).rstrip("0").rstrip(".")
+    formats = {
+        "CNY": "%s 元",
+        "USD": "$%s",
+        "EUR": "€%s",
+        "GBP": "£%s",
+        "HKD": "HK$%s",
+        "JPY": "%s 日元",
+    }
+    return formats.get(code, "%s %s" % (code, number)) % number
+
+
+def _item_features(item: Dict[str, Any]) -> List[str]:
+    raw = item.get("features")
+    if not isinstance(raw, (list, tuple)):
+        return []
+    return [str(feature).strip() for feature in raw if str(feature).strip()][:3]
+
+
+def _advantage_text(item: Dict[str, Any], dominant: str) -> str:
+    features = _item_features(item)
+    if len(features) >= 2:
+        return "%s和%s" % (features[0], features[1])
+    if features:
+        return features[0]
+    return _DIMENSION_LABELS.get(dominant, "综合表现")
+
+
+def _audience_text(item: Dict[str, Any], dominant: str) -> str:
+    features = _item_features(item)
+    if not features:
+        return "想要%s稳妥一点的人" % _DIMENSION_LABELS.get(dominant, "综合体验")
+    if len(features) >= 2:
+        if set(features[:2]) == {"拍照", "性能"}:
+            return "对综合体验有要求的人"
+        parts = [
+            _FEATURE_AUDIENCE.get(feature, "看重%s" % feature).removesuffix("的人")
+            for feature in features[:2]
+        ]
+        return "%s的人" % "、".join(parts)
+    return _FEATURE_AUDIENCE.get(features[0], "看重%s的人" % features[0])
+
+
+def _price_gap(top: Dict[str, Any], other: Dict[str, Any]) -> Optional[int]:
+    top_cents = top.get("current_price_cents")
+    other_cents = other.get("current_price_cents")
+    for value in (top_cents, other_cents):
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            return None
+    top_currency = str(top.get("currency") or "USD").upper()
+    other_currency = str(other.get("currency") or "USD").upper()
+    if top_currency != other_currency or top_cents <= other_cents:
+        return None
+    return top_cents - other_cents
+
+
+def _natural_persona_answer(persona: Any, ranked_recs: List[Dict[str, Any]]) -> str:
+    """离线/无 LLM 场景下，用角色口吻把推荐结果说成人话。"""
+    if not ranked_recs:
+        return ""
+    weights = dict(getattr(persona, "weights", {}) or {})
+    dominant = max(weights, key=lambda dim: float(weights.get(dim, 0.0))) if weights else ""
+    picked = ranked_recs[:3]
+    top = picked[0]
+    top_name = _short_model_name(top.get("title"))
+    lead = {1: "我优先推荐", 2: "这两款里我优先推荐"}.get(len(picked), "这三款里我优先推荐")
+    sentences = [
+        "%s %s，%s，核心优势是%s，适合%s。"
+        % (
+            lead,
+            top_name,
+            _money_text(top.get("current_price_cents"), top.get("currency")),
+            _advantage_text(top, dominant),
+            _audience_text(top, dominant),
+        )
+    ]
+    for index, rec in enumerate(picked[1:]):
+        name = _short_model_name(rec.get("title"))
+        price = _money_text(rec.get("current_price_cents"), rec.get("currency"))
+        gap = _price_gap(top, rec)
+        saving = "，比%s省%s" % (top_name, _money_text(gap, rec.get("currency"))) if gap else ""
+        prefix = "另一个备选是" if index == 0 else "第三款备选是"
+        sentences.append(
+            "%s %s，%s%s，核心优势是%s，适合%s。"
+            % (
+                prefix,
+                name,
+                price,
+                saving,
+                _advantage_text(rec, dominant),
+                _audience_text(rec, dominant),
+            )
+        )
+    catchphrase = str(getattr(persona, "catchphrase", "") or "").strip()
+    if catchphrase:
+        sentences.insert(0, "%s。" % catchphrase)
+    return "".join(sentences)
+
+
+_FOLLOWUP_OPENERS = {
+    "jike": "先给结论：",
+    "dami": "说真的，",
+    "xiaobai": "按我看到的商品数据说，",
+    "xiankan": "别急着下单，",
+    "laoluo": "我跟你说，",
+    "hetongxue": "我自己的感觉是，",
+    "tim": "从画面和创作角度看，",
+    "zhuwang": "这价位得看配置，",
+    "aze": "先给结论，",
+    "nayan": "综合来看，",
+}
+_PRICE_DOWN_RE = re.compile(r"(便宜|降价|太贵|贵了|省钱|预算低|低一点|少一点|划算点)")
+_MORE_RE = re.compile(r"(还有其他|还有别的|还有吗|换一款|换个款|再来一款|更多款)")
+_COMPARE_RE = re.compile(r"(对比|比一下|比一比|比呢|哪个好|怎么选|区别|差别|和.{1,12}比)")
+_ATTR_RE = re.compile(r"(续航|电池|拍照|影像|相机|镜头|降噪|音质|音效|佩戴|舒适|性能|处理器|芯片|屏幕|高刷|轻薄|便携|重量|颜值|外观)")
+_ATTR_PATTERNS = (
+    ("续航", ("续航", "电池")),
+    ("拍照", ("拍照", "影像", "相机", "镜头")),
+    ("降噪", ("降噪",)),
+    ("音质", ("音质", "音效", "hifi")),
+    ("佩戴", ("佩戴", "舒适", "入耳", "半入耳")),
+    ("性能", ("性能", "处理器", "芯片", "游戏")),
+    ("屏幕", ("屏幕", "高刷", "显示")),
+    ("便携", ("轻薄", "便携", "重量", "小巧")),
+    ("外观", ("外观", "颜值", "设计")),
+)
+_NEW_REQUEST_RE = re.compile(r"(换成|改买|想买|要买|买个|买台|买一部|重新选|有没有.*推荐)")
+
+
+def _dominant_dimension(persona: Any) -> str:
+    weights = dict(getattr(persona, "weights", {}) or {})
+    return max(weights, key=lambda dim: float(weights.get(dim, 0.0))) if weights else ""
+
+
+def _mentioned_indexes(text: str, count: int) -> List[int]:
+    mapping = {"一": 0, "1": 0, "二": 1, "2": 1, "三": 2, "3": 2}
+    result: List[int] = []
+    for match in re.finditer(r"第([一二三123])", text):
+        index = mapping.get(match.group(1))
+        if index is not None and index < count and index not in result:
+            result.append(index)
+    return result
+
+
+def _price_down_answer(persona: Any, recs: List[Dict[str, Any]]) -> str:
+    opener = _FOLLOWUP_OPENERS.get(getattr(persona, "persona_id", ""), "")
+    top = recs[0]
+    top_cents = top.get("current_price_cents")
+    cheaper = [
+        rec
+        for rec in recs[1:]
+        if isinstance(rec.get("current_price_cents"), int)
+        and not isinstance(rec.get("current_price_cents"), bool)
+        and isinstance(top_cents, int)
+        and not isinstance(top_cents, bool)
+        and rec["current_price_cents"] < top_cents
+    ]
+    if not cheaper:
+        return "%s%s %s 已经是这几款里最低的了，再往下没查到更合适的；预算确实卡得紧，可以把要求放宽一点再告诉我。" % (
+            opener,
+            _short_model_name(top.get("title")),
+            _money_text(top_cents, top.get("currency")),
+        )
+    best = min(cheaper, key=lambda rec: rec.get("current_price_cents") or 0)
+    gap = _price_gap(top, best)
+    saving = (
+        "，比%s省%s"
+        % (_short_model_name(top.get("title")), _money_text(gap, best.get("currency")))
+        if gap
+        else ""
+    )
+    dominant = _dominant_dimension(persona)
+    return "%s想再省一点可以看 %s，%s%s，核心优势是%s，适合%s。" % (
+        opener,
+        _short_model_name(best.get("title")),
+        _money_text(best.get("current_price_cents"), best.get("currency")),
+        saving,
+        _advantage_text(best, dominant),
+        _audience_text(best, dominant),
+    )
+
+
+def _more_answer(persona: Any, recs: List[Dict[str, Any]]) -> str:
+    opener = _FOLLOWUP_OPENERS.get(getattr(persona, "persona_id", ""), "")
+    titles = "、".join(_short_model_name(rec.get("title")) for rec in recs[:3])
+    return "%s目前按你的条件筛出来的就是这几款：%s，暂时没有更多可替换的了；想换方向的话，直接告诉我预算或品类就行。" % (
+        opener,
+        titles,
+    )
+
+
+def _compare_answer(persona: Any, recs: List[Dict[str, Any]], text: str) -> str:
+    opener = _FOLLOWUP_OPENERS.get(getattr(persona, "persona_id", ""), "")
+    if len(recs) < 2:
+        return "%s目前只筛出一款，没得对比；想看看别的方向可以告诉我预算或品类。" % opener
+    indexes = _mentioned_indexes(text, len(recs))
+    if len(indexes) >= 2:
+        first, second = indexes[0], indexes[1]
+    elif len(indexes) == 1:
+        first = indexes[0]
+        second = next(index for index in range(len(recs)) if index != first)
+    else:
+        first, second = 0, 1
+    a, b = recs[first], recs[second]
+    a_name, b_name = _short_model_name(a.get("title")), _short_model_name(b.get("title"))
+    a_cents, b_cents = a.get("current_price_cents"), b.get("current_price_cents")
+    dominant = _dominant_dimension(persona)
+    details = []
+    if (
+        isinstance(a_cents, int)
+        and isinstance(b_cents, int)
+        and not isinstance(a_cents, bool)
+        and not isinstance(b_cents, bool)
+        and str(a.get("currency") or "USD").upper() == str(b.get("currency") or "USD").upper()
+        and a_cents != b_cents
+    ):
+        details.append(
+            "%s 和 %s 差 %s"
+            % (a_name, b_name, _money_text(abs(a_cents - b_cents), a.get("currency")))
+        )
+    details.append(
+        "%s 核心优势是%s，%s 是%s"
+        % (a_name, _advantage_text(a, dominant), b_name, _advantage_text(b, dominant))
+    )
+    preferred_index = min(first, second)
+    preferred = recs[preferred_index]
+    preferred_name = _short_model_name(preferred.get("title"))
+    return "%s%s。按我的排序更偏向 %s；预算优先的话就挑更便宜的那款。" % (
+        opener,
+        "；".join(details),
+        preferred_name,
+    )
+
+
+def _attribute_answer(persona: Any, recs: List[Dict[str, Any]], text: str) -> str:
+    opener = _FOLLOWUP_OPENERS.get(getattr(persona, "persona_id", ""), "")
+    target_index = 0
+    indexes = _mentioned_indexes(text, len(recs))
+    if indexes:
+        target_index = indexes[0]
+    elif "最便宜" in text or "最低价" in text:
+        priced = [
+            (index, rec.get("current_price_cents"))
+            for index, rec in enumerate(recs)
+            if isinstance(rec.get("current_price_cents"), int)
+            and not isinstance(rec.get("current_price_cents"), bool)
+        ]
+        if priced:
+            target_index = min(priced, key=lambda pair: pair[1])[0]
+    elif "最贵" in text:
+        priced = [
+            (index, rec.get("current_price_cents"))
+            for index, rec in enumerate(recs)
+            if isinstance(rec.get("current_price_cents"), int)
+            and not isinstance(rec.get("current_price_cents"), bool)
+        ]
+        if priced:
+            target_index = max(priced, key=lambda pair: pair[1])[0]
+    rec = recs[target_index]
+    name = _short_model_name(rec.get("title"))
+    price = _money_text(rec.get("current_price_cents"), rec.get("currency"))
+    features = _item_features(rec)
+    dominant = _dominant_dimension(persona)
+    lowered = text.lower()
+    attr = next(
+        (label for label, keys in _ATTR_PATTERNS if any(key in lowered for key in keys)),
+        None,
+    )
+    if attr:
+        keys = dict(_ATTR_PATTERNS)[attr]
+        matched = [feature for feature in features if any(key in feature.lower() for key in keys)]
+        if matched:
+            return "%s%s 的%s标签是「%s」，%s；更细的参数这次没返回，我不乱补。" % (
+                opener,
+                name,
+                attr,
+                "」「".join(matched),
+                price,
+            )
+        return "%s这次返回的信息里没写 %s 的%s表现，只有%s这些标签，我不替它下结论；要是在意%s，我可以再帮你对比同价位另一款。" % (
+            opener,
+            name,
+            attr,
+            "、".join(features) if features else "基础商品信息",
+            attr,
+        )
+    if "为什么" in text or "推荐" in text:
+        return "%s我把它排第一，是按%s来选的：%s %s，核心优势是%s，适合%s。" % (
+            opener,
+            _DIMENSION_LABELS.get(dominant, "综合体验"),
+            name,
+            price,
+            _advantage_text(rec, dominant),
+            _audience_text(rec, dominant),
+        )
+    condition = str(rec.get("condition") or "").strip()
+    condition_text = "，成色%s" % condition if condition else ""
+    return "%s%s %s%s，标签是%s；按我的偏好它在几款里排第一，更细的参数这次没返回，我不乱补。你想比续航、拍照还是降噪，直接说就行。" % (
+        opener,
+        name,
+        price,
+        condition_text,
+        "、".join(features) if features else "暂无",
+    )
+
+
+def _followup_answer(
+    persona: Any, recs: List[Dict[str, Any]], message: str
+) -> Optional[str]:
+    text = str(message or "").strip()
+    if not text or not recs or _NEW_REQUEST_RE.search(text):
+        return None
+    if _PRICE_DOWN_RE.search(text):
+        return _price_down_answer(persona, recs)
+    if _MORE_RE.search(text):
+        return _more_answer(persona, recs)
+    if _COMPARE_RE.search(text):
+        return _compare_answer(persona, recs, text)
+    if _ATTR_RE.search(text) or re.search(
+        r"(怎么样|如何|值得|为什么|优点|缺点|适合|好不好|可以买吗|行不行)", text
+    ):
+        return _attribute_answer(persona, recs, text)
+    return None
+
+
+@dataclass
+class Adjustment:
+    budget_max_cents: Optional[int] = None
+    features: List[str] = field(default_factory=list)
+    exclude_terms: List[str] = field(default_factory=list)
+    required_brand: Optional[str] = None
+    category: Optional[str] = None
+    reset: bool = False
+    price_down: bool = False
+
+
+_CATEGORY_TERMS = (
+    ("手机", ("手机", "iphone", "redmi", "iqoo", "realme")),
+    ("蓝牙耳机", ("蓝牙耳机", "耳机", "耳麦", "freebuds", "buds")),
+    ("轻薄本", ("轻薄本", "笔记本", "电脑", "macbook", "thinkbook", "zenbook")),
+    ("机械键盘", ("机械键盘", "键盘")),
+    ("相机", ("相机", "微单", "单反")),
+    ("平板", ("平板",)),
+    ("扫地机器人", ("扫地机器人", "扫地机")),
+    ("咖啡机", ("咖啡机",)),
+)
+_FEATURE_SYNONYMS = {
+    "拍照": ("拍照", "影像", "相机", "镜头"),
+    "续航": ("续航", "电池", "耐用"),
+    "性能": ("性能", "处理器", "芯片", "流畅"),
+    "降噪": ("降噪",),
+    "轻薄": ("轻薄",),
+    "便携": ("便携", "轻便", "轻一点", "轻点", "好带"),
+    "静音": ("静音",),
+    "办公": ("办公",),
+    "游戏": ("游戏",),
+    "通勤": ("通勤",),
+    "旅行": ("旅行",),
+    "追剧": ("追剧",),
+    "学习": ("学习",),
+    "佩戴": ("佩戴", "舒适"),
+    "音质": ("音质", "音效"),
+}
+_BRAND_GROUPS = (
+    ("苹果", ("苹果", "apple", "iphone")),
+    ("华为", ("华为", "huawei")),
+    ("小米", ("小米", "xiaomi")),
+    ("红米", ("红米", "redmi")),
+    ("iQOO", ("iqoo",)),
+    ("realme", ("realme", "真我")),
+    ("联想", ("联想", "thinkbook")),
+    ("华硕", ("华硕", "zenbook")),
+    ("荣耀", ("荣耀", "honor", "magicbook")),
+    ("索尼", ("索尼", "sony")),
+    ("漫步者", ("漫步者", "edifier", "neobuds")),
+    ("佳能", ("佳能", "canon")),
+    ("尼康", ("尼康", "nikon")),
+    ("石头", ("石头",)),
+    ("科沃斯", ("科沃斯",)),
+    ("云鲸", ("云鲸",)),
+    ("德龙", ("德龙",)),
+    ("飞利浦", ("飞利浦", "philips")),
+    ("柏翠", ("柏翠",)),
+)
+_SWITCH_CUE_RE = re.compile(
+    r"(换成|改看|改买|换个品类|看看|想买|要买|买个|买台|买一部|换手机|换耳机)"
+)
+_PREF_CUE_RE = re.compile(
+    r"(想要|我要|要个|更看重|看重|偏向|侧重|主要|希望|需要|优先|注重|在意|喜欢|好一点|好点|强一点|强点|好一些|强一些|带|要有)"
+)
+_QUESTION_RE = re.compile(r"(怎么样|如何|吗|呢|多少|什么|哪个好|值得|有没有|强不强|好不好|行不行|为什么)")
+
+
+def _canonical_category(value: Optional[str]) -> Optional[str]:
+    text = str(value or "").lower()
+    if not text:
+        return None
+    for category, terms in _CATEGORY_TERMS:
+        if any(term.lower() in text for term in terms):
+            return category
+    return None
+
+
+def _brand_aliases(term: str) -> tuple:
+    lowered = str(term or "").strip().lower()
+    if not lowered:
+        return ()
+    for canonical, aliases in _BRAND_GROUPS:
+        if lowered == canonical.lower() or any(
+            lowered == alias.lower() or lowered in alias.lower() or alias.lower() in lowered
+            for alias in aliases
+        ):
+            return aliases
+    return (term,)
+
+
+def _detect_brand(text: str) -> Optional[str]:
+    lowered = str(text or "").lower()
+    for canonical, aliases in _BRAND_GROUPS:
+        if any(alias.lower() in lowered for alias in aliases):
+            return canonical
+    return None
+
+
+def _extract_budget_max(text: str) -> Optional[int]:
+    _, budget = extract_budget(text)
+    if isinstance(budget, int):
+        return budget
+    match = re.search(
+        r"(?:预算|降到|减到|控制在|不超过|最多|封顶|低于|少于)\s*[¥￥]?\s*(\d+(?:\.\d+)?)\s*(万|千|[wWkK])?\s*(?:元|块)?",
+        text,
+        re.IGNORECASE,
+    )
+    if not match:
+        match = re.search(
+            r"[¥￥]?\s*(\d+(?:\.\d+)?)\s*(万|千|[wWkK])?\s*(?:元|块)?\s*(?:以内|以下|左右|封顶)",
+            text,
+            re.IGNORECASE,
+        )
+    if not match:
+        return None
+    value = float(match.group(1))
+    unit = (match.group(2) or "").lower()
+    if unit in {"万", "w"}:
+        value *= 10000
+    elif unit in {"千", "k"}:
+        value *= 1000
+    return int(round(value * 100))
+
+
+def _extract_adjust_features(text: str) -> List[str]:
+    if _QUESTION_RE.search(text) and not _PREF_CUE_RE.search(text):
+        return []
+    lowered = str(text or "").lower()
+    found: List[str] = []
+    for feature, synonyms in _FEATURE_SYNONYMS.items():
+        if any(synonym.lower() in lowered for synonym in synonyms):
+            found.append(feature)
+    return found
+
+
+def _parse_adjustment(
+    message: str,
+    session: ConversationSession,
+    state: PersonaState,
+    recs: List[Dict[str, Any]],
+) -> Optional[Adjustment]:
+    """解析推荐后的多轮条件调整：预算、偏好、排除品牌、指定品牌、换品类。"""
+    text = str(message or "").strip()
+    if not text:
+        return None
+    adjustment = Adjustment()
+    category = _canonical_category(text)
+    current_category = _canonical_category(session.category) or _canonical_category(session.keyword)
+    if category and (
+        (current_category and category != current_category)
+        or (current_category is None and _SWITCH_CUE_RE.search(text))
+        or re.search(r"(换成|改看|改买|换个品类)", text)
+    ):
+        adjustment.category = category
+        adjustment.reset = True
+    budget = _extract_budget_max(text)
+    if budget is not None:
+        adjustment.budget_max_cents = budget
+    if adjustment.budget_max_cents is None and _PRICE_DOWN_RE.search(text) and recs:
+        top_cents = recs[0].get("current_price_cents")
+        if isinstance(top_cents, int) and not isinstance(top_cents, bool) and top_cents > 0:
+            target = int(top_cents * 0.9 // 10000) * 10000
+            if target >= top_cents:
+                target = max(100, top_cents - 100)
+            adjustment.budget_max_cents = target
+            adjustment.price_down = True
+    brand = _detect_brand(text)
+    if brand and not re.search(r"(不要|排除|不考虑|别要)", text) and re.search(
+        r"(只看|只要|就要|要|想买|想要|买)", text
+    ):
+        adjustment.required_brand = brand
+    for match in re.finditer(
+        r"(?:不要|排除|不考虑|去掉|别要|除了)\s*([A-Za-z0-9\u4e00-\u9fa5]{1,10})",
+        text,
+    ):
+        term = match.group(1).strip()
+        for suffix in ("的", "了", "款", "品牌"):
+            if term.endswith(suffix) and len(term) > len(suffix):
+                term = term[: -len(suffix)]
+        if not term or term in {"太贵", "贵", "便宜", "超预算", "预算", "钱", "太"}:
+            continue
+        if any(key in term for key in ("元", "块", "预算")):
+            continue
+        if any(
+            term == feature or term in synonyms
+            for feature, synonyms in _FEATURE_SYNONYMS.items()
+        ):
+            continue
+        adjustment.exclude_terms.append(term)
+    features = _extract_adjust_features(text)
+    if features:
+        adjustment.features = features
+    if any(
+        [
+            adjustment.budget_max_cents is not None,
+            adjustment.features,
+            adjustment.exclude_terms,
+            adjustment.required_brand,
+            adjustment.category,
+        ]
+    ):
+        return adjustment
+    return None
+
+
+def _rec_matches_terms(rec: Dict[str, Any], terms: tuple) -> bool:
+    haystack = (
+        "%s %s %s"
+        % (rec.get("brand") or "", rec.get("title") or "", rec.get("shop_name") or "")
+    ).lower()
+    return any(str(term).lower() in haystack for term in terms if str(term).strip())
+
+
+def _filter_adjusted_records(
+    recs: List[Dict[str, Any]], state: PersonaState
+) -> List[Dict[str, Any]]:
+    result: List[Dict[str, Any]] = []
+    for rec in recs:
+        if state.required_brand and not _rec_matches_terms(
+            rec, _brand_aliases(state.required_brand)
+        ):
+            continue
+        if any(
+            _rec_matches_terms(rec, _brand_aliases(term)) for term in state.excluded_terms
+        ):
+            continue
+        result.append(rec)
+    return result
+
+
+def _rec_feature_text(rec: Dict[str, Any]) -> str:
+    values = [str(value) for value in (rec.get("features") or []) if isinstance(value, str)]
+    aspects = rec.get("aspects") if isinstance(rec.get("aspects"), dict) else {}
+    values.extend(str(value) for value in aspects.values())
+    return " ".join(values).lower()
+
+
+def _boost_adjusted_records(
+    recs: List[Dict[str, Any]], features: List[str]
+) -> List[Dict[str, Any]]:
+    if not features:
+        return list(recs)
+
+    def score(rec: Dict[str, Any]) -> int:
+        text = _rec_feature_text(rec)
+        return sum(1 for feature in features if feature.lower() in text)
+
+    return sorted(recs, key=lambda rec: -score(rec))
+
+
+def _adjustment_summary(
+    adjustment: Adjustment, session: ConversationSession, state: PersonaState
+) -> str:
+    parts: List[str] = []
+    if adjustment.category:
+        parts.append("换成%s" % adjustment.category)
+    if adjustment.budget_max_cents is not None and isinstance(
+        session.budget_max_cents, int
+    ):
+        parts.append("预算%d元以内" % round(session.budget_max_cents / 100))
+    if state.adjust_features:
+        parts.append("要%s" % "、".join(state.adjust_features))
+    if state.required_brand:
+        parts.append("只看%s" % state.required_brand)
+    if state.excluded_terms:
+        parts.append("不要%s" % "、".join(state.excluded_terms))
+    return " + ".join(parts) if parts else "新条件"
 
 
 class PersonaFlow:
@@ -186,6 +876,13 @@ class PersonaFlow:
             awaiting_cold_start=session.persona_awaiting_cold_start,
             candidates=list(session.persona_candidates),
             pending_message=session.persona_pending_message,
+            adjust_features=[
+                str(item) for item in (raw.get("adjust_features") or []) if str(item).strip()
+            ],
+            excluded_terms=[
+                str(item) for item in (raw.get("excluded_terms") or []) if str(item).strip()
+            ],
+            required_brand=raw.get("required_brand") or None,
         )
 
     def _persist(self, session: ConversationSession, state: PersonaState) -> None:
@@ -196,6 +893,9 @@ class PersonaFlow:
             "price_sensitivity": state.profile.price_sensitivity,
             "selected_persona_id": state.profile.selected_persona_id,
             "category_scores": dict(state.profile.category_scores),
+            "adjust_features": list(state.adjust_features),
+            "excluded_terms": list(state.excluded_terms),
+            "required_brand": state.required_brand,
         }
         session.active_persona_id = state.active_persona_id
         session.persona_candidates = list(state.candidates)
@@ -228,8 +928,18 @@ class PersonaFlow:
                 apply_tag_selection(state.profile, parsed["tags"])
             if parsed["price_sensitivity"]:
                 state.profile.price_sensitivity = parsed["price_sensitivity"]
+            original_need = state.pending_message
+            budget_label = next(
+                (label for label in _BUDGET_OPTION_LABELS if label in clean_message), None
+            )
             if not parsed["tags"] and not parsed["price_sensitivity"]:
                 apply_text(state.profile, clean_message)
+            elif original_need:
+                # 冷启动回答只补充偏好，不能覆盖用户最初的购物需求。
+                supplement = clean_message
+                if budget_label and _BUDGET_OPTION_HINTS.get(budget_label):
+                    supplement = "%s，%s" % (clean_message, _BUDGET_OPTION_HINTS[budget_label])
+                clean_message = "%s\n补充偏好：%s" % (original_need, supplement)
             state.awaiting_cold_start = False
             self._persist(session, state)
 
@@ -279,6 +989,21 @@ class PersonaFlow:
                     persona=self._persona_payload(switch_target),
                 )
                 return self._apply_persona(result, state)
+            recs = [
+                rec
+                for rec in (session.last_recommendations or [])
+                if isinstance(rec, dict)
+            ]
+            adjustment = _parse_adjustment(clean_message, session, state, recs)
+            if adjustment is not None:
+                adjusted = await self._apply_adjustment(
+                    session, state, clean_message, adjustment, user_id=user_id
+                )
+                if adjusted is not None:
+                    return adjusted
+            followup = self._persona_followup(session, state, clean_message)
+            if followup is not None:
+                return followup
             apply_text(state.profile, clean_message)
             self._persist(session, state)
             result = await self.manager.chat(
@@ -297,7 +1022,11 @@ class PersonaFlow:
             state.pending_message = clean_message
             self._persist(session, state)
             return self._canned(
-                session, clean_message, format_cold_start_questions(), "awaiting_persona_cold_start"
+                session,
+                clean_message,
+                format_cold_start_questions(),
+                "awaiting_persona_cold_start",
+                quick_replies=cold_start_quick_replies(),
             )
         return self._present_personas(session, state, clean_message)
 
@@ -317,6 +1046,167 @@ class PersonaFlow:
                     return persona.persona_id
         return None
 
+    async def _apply_adjustment(
+        self,
+        session: ConversationSession,
+        state: PersonaState,
+        message: str,
+        adjustment: Adjustment,
+        user_id: Optional[str] = None,
+    ) -> Optional[ConversationResult]:
+        """按多轮调整后的条件重新搜索、过滤/加权候选，并沿用当前角色口吻回答。"""
+        if not state.active_persona_id:
+            return None
+        try:
+            persona = get_persona(state.active_persona_id)
+        except KeyError:
+            return None
+        old_recs = [
+            rec for rec in (session.last_recommendations or []) if isinstance(rec, dict)
+        ]
+        if adjustment.reset:
+            state.adjust_features = []
+            state.excluded_terms = []
+            state.required_brand = None
+            session.budget_min_cents = None
+            session.budget_max_cents = None
+            session.features = []
+            session.category = None
+            session.keyword = None
+            session.search_query = None
+            session.last_recommendations = []
+        if adjustment.budget_max_cents is not None:
+            session.budget_max_cents = adjustment.budget_max_cents
+        for feature in adjustment.features:
+            if feature not in state.adjust_features:
+                state.adjust_features.append(feature)
+        if adjustment.required_brand:
+            state.required_brand = adjustment.required_brand
+            state.excluded_terms = [
+                term
+                for term in state.excluded_terms
+                if not _rec_matches_terms(
+                    {"brand": state.required_brand, "title": state.required_brand},
+                    _brand_aliases(term),
+                )
+            ]
+        for term in adjustment.exclude_terms:
+            if term not in state.excluded_terms:
+                state.excluded_terms.append(term)
+            if state.required_brand and _rec_matches_terms(
+                {"brand": state.required_brand, "title": state.required_brand},
+                _brand_aliases(term),
+            ):
+                state.required_brand = None
+        base = (
+            adjustment.category
+            or _canonical_category(session.category)
+            or _canonical_category(session.keyword)
+            or session.category
+            or session.keyword
+        )
+        if not base:
+            return None
+        parts = [str(base)]
+        if state.required_brand:
+            parts.append(state.required_brand)
+        if state.adjust_features:
+            parts.append(" ".join(state.adjust_features))
+        if isinstance(session.budget_max_cents, int) and session.budget_max_cents > 0:
+            parts.append("预算%d元以内" % round(session.budget_max_cents / 100))
+        query = "，".join(parts)
+        self._persist(session, state)
+        result = await self.manager.chat(
+            query,
+            session.session_id,
+            user_id=user_id,
+            persona=self._persona_payload(state.active_persona_id),
+        )
+        result = self._apply_persona(result, state)
+        recs = [
+            rec
+            for rec in (result.response.trace.get("recommendations") or [])
+            if isinstance(rec, dict)
+        ]
+        filtered = _filter_adjusted_records(recs, state)
+        boosted = _boost_adjusted_records(filtered, state.adjust_features)
+        summary = _adjustment_summary(adjustment, session, state)
+        opener = _FOLLOWUP_OPENERS.get(persona.persona_id, "")
+        if not boosted:
+            session.last_recommendations = old_recs
+            if adjustment.price_down and old_recs:
+                answer = _price_down_answer(persona, old_recs)
+            elif old_recs:
+                answer = (
+                    "%s按你刚调的条件（%s）没筛到合适的，前面那几款先留着参考；"
+                    "可以把预算或条件放宽一点再试。" % (opener, summary)
+                )
+            else:
+                answer = "%s按你刚调的条件（%s）没筛到合适的，可以把预算或条件放宽一点再试。" % (
+                    opener,
+                    summary,
+                )
+            result.response.answer = answer
+            result.response.trace["recommendations"] = []
+            result.response.trace["workflow_stage"] = "persona_adjusted_no_match"
+            if session.turns:
+                session.turns[-1].assistant = answer
+            self.manager._save_session(session)
+            self._record(
+                "persona_adjustment_no_match", session.session_id, persona.persona_id
+            )
+            return result
+        for index, rec in enumerate(boosted, 1):
+            rec["rank"] = index
+        result.response.trace["recommendations"] = boosted
+        session.last_recommendations = boosted
+        if adjustment.features or adjustment.reset:
+            session.features = list(state.adjust_features)
+        answer = "按你刚调的条件（%s）重新筛了一遍。%s" % (
+            summary,
+            _natural_persona_answer(persona, boosted),
+        )
+        result.response.answer = answer
+        result.response.trace["workflow_stage"] = "persona_adjusted"
+        if session.turns:
+            session.turns[-1].assistant = answer
+        self._persist(session, state)
+        self.manager._save_session(session)
+        self._record(
+            "persona_adjustment_completed", session.session_id, persona.persona_id
+        )
+        return result
+
+    def _persona_followup(
+        self,
+        session: ConversationSession,
+        state: PersonaState,
+        message: str,
+    ) -> Optional[ConversationResult]:
+        """已有推荐后的继续追问：基于当前推荐结果回答，避免把追问当成新搜索。"""
+        recs = [
+            rec for rec in (session.last_recommendations or []) if isinstance(rec, dict)
+        ]
+        if not recs or not state.active_persona_id:
+            return None
+        try:
+            persona = get_persona(state.active_persona_id)
+        except KeyError:
+            return None
+        answer = _followup_answer(persona, recs, message)
+        if not answer:
+            return None
+        result = self._canned(session, message, answer, "persona_followup")
+        result.response.trace["persona"] = {
+            "persona_id": persona.persona_id,
+            "name": persona.name,
+            "tagline": persona.tagline,
+            "catchphrase": persona.catchphrase,
+            "voice": persona.voice,
+        }
+        self._record("persona_followup_completed", session.session_id, persona.persona_id)
+        return result
+
     @staticmethod
     def _apply_budget(profile: UserProfile, message: str) -> None:
         _, budget_max = extract_budget(message)
@@ -335,7 +1225,11 @@ class PersonaFlow:
         self._persist(session, state)
         self._record("persona_cards_shown", session.session_id, count=len(matches))
         return self._canned(
-            session, message, format_persona_cards(matches), "awaiting_persona_selection"
+            session,
+            message,
+            format_persona_cards(matches),
+            "awaiting_persona_selection",
+            quick_replies=persona_selection_quick_replies(matches),
         )
 
     @staticmethod
@@ -351,6 +1245,7 @@ class PersonaFlow:
             "name": persona.name,
             "tagline": persona.tagline,
             "catchphrase": persona.catchphrase,
+            "voice": persona.voice,
             "weights": dict(persona.weights),
         }
 
@@ -372,6 +1267,7 @@ class PersonaFlow:
             "name": persona.name,
             "tagline": persona.tagline,
             "catchphrase": persona.catchphrase,
+            "voice": persona.voice,
         })
         response.trace["persona"] = persona_trace
         if not isinstance(recs, list) or not recs:
@@ -444,11 +1340,7 @@ class PersonaFlow:
         self.manager._save_session(session)
         self._record("persona_recommendation_completed", result.session_id, persona_id)
 
-        lines = ["「%s」按自己的偏好给你挑了这几款：" % persona.name]
-        for index, rec in enumerate(ranked_recs, 1):
-            lines.append("%d. %s — %s" % (index, rec.get("title"), _price_text(rec)))
-        lines.append("（%s｜口头禅：%s）" % (persona.tagline, persona.catchphrase))
-        response.answer = "\n".join(lines)
+        response.answer = _natural_persona_answer(persona, ranked_recs)
         return result
 
     def _canned(
@@ -457,22 +1349,26 @@ class PersonaFlow:
         user_message: str,
         answer: str,
         stage: str,
+        quick_replies: Optional[Dict[str, Any]] = None,
     ) -> ConversationResult:
+        trace: Dict[str, Any] = {
+            "route": "persona",
+            "workflow_stage": stage,
+            "tools": [],
+            "plan": [],
+            "evidence": EvidenceStore().summary(),
+            "llm": {},
+            "recommendations": [],
+        }
+        if quick_replies:
+            trace["quick_replies"] = quick_replies
         response = AgentResponse(
             run_id=uuid.uuid4().hex,
             intent=Intent.OPEN_ENDED,
             answer=answer,
             verified=True,
             issues=[],
-            trace={
-                "route": "persona",
-                "workflow_stage": stage,
-                "tools": [],
-                "plan": [],
-                "evidence": EvidenceStore().summary(),
-                "llm": {},
-                "recommendations": [],
-            },
+            trace=trace,
         )
         turn_id = session.turns[-1].turn_id + 1 if session.turns else 1
         now = datetime.now().isoformat(timespec="seconds")

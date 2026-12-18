@@ -122,7 +122,7 @@ class LLMResponseVerifier:
 def _persona_payload(persona: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if not isinstance(persona, dict) or not persona.get("name"):
         return None
-    allowed = ("persona_id", "name", "tagline", "catchphrase", "weights", "ranked")
+    allowed = ("persona_id", "name", "tagline", "catchphrase", "voice", "weights", "ranked")
     payload = {key: persona.get(key) for key in allowed if persona.get(key) is not None}
     return payload or None
 

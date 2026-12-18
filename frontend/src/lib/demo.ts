@@ -14,7 +14,7 @@ export function demoReply(message: string, conversation: Conversation): Reply {
     reply.candidates = ['A', 'B', 'C'].map(letter => ({ id: `demo-${letter}`, title: `候选型号 ${letter} · 界面占位`, source: 'demo' }));
     reply.features = ['依据实际用途比较', '保留来源与价格口径'];
   } else {
-    reply.answer = '先从你的使用场景出发。正式服务会判断需求是否充分，必要时只追问最影响选择的一个问题。\n\n你也可以把知乎公开问答中的使用体验纳入研究。下方展示授权流程，点击后可查看候选卡片案例。';
+    reply.answer = '先从你的使用场景出发。正式服务会判断需求是否充分，必要时只追问最影响选择的一个问题。\n\n你也可以把真实使用体验纳入研究。下方展示授权流程，点击后可查看候选卡片案例。';
     reply.phase = 'awaiting_zhihu_consent';
   }
   return reply;

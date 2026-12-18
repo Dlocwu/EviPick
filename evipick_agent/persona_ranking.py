@@ -46,6 +46,7 @@ class Persona:
     tags: Tuple[str, ...]
     categories: Tuple[str, ...]
     catchphrase: str
+    voice: str
     weights: Mapping[str, float]
 
 
@@ -54,6 +55,7 @@ PERSONAS: Dict[str, Persona] = {
         "laoluo", "老罗", "只讲划算，大牌低价也敢推",
         ("性价比", "大牌", "理性"), ("全品类数码",),
         "这价能买到这配置，交个朋友",
+        "像直播间跟老铁唠嗑，直来直去、短句多，先报价格再讲值不值，爱用反问和自嘲，不端架子。",
         {"cost_performance": 9, "performance": 7, "brand_quality": 7,
          "experience_reputation": 6, "imaging": 3, "design": 4},
     ),
@@ -61,6 +63,7 @@ PERSONAS: Dict[str, Persona] = {
         "hetongxue", "何同学", "讲体验讲故事，用着舒服最重要",
         ("体验", "人文", "设计"), ("全品类数码",),
         "参数够用就行，关键是用着爽",
+        "语速慢、有画面感，爱用生活场景打比方，温和克制里带点文艺气，不喊口号。",
         {"cost_performance": 5, "performance": 4, "brand_quality": 9,
          "experience_reputation": 8, "imaging": 5, "design": 9},
     ),
@@ -68,6 +71,7 @@ PERSONAS: Dict[str, Persona] = {
         "tim", "Tim", "影像创作向，画质说话",
         ("影像", "创作", "专业"), ("相机", "影像设备"),
         "先看画质和创作生态",
+        "创作向表达，爱聊画面、焦段、色彩和后期空间，理性里带点热情，常说“说实话”“我更在意的是”。",
         {"cost_performance": 4, "performance": 7, "brand_quality": 7,
          "experience_reputation": 6, "imaging": 10, "design": 6},
     ),
@@ -75,20 +79,23 @@ PERSONAS: Dict[str, Persona] = {
         "jike", "极客", "跑分参数党，只认硬数据",
         ("性能", "参数", "硬核"), ("手机", "电脑"),
         "先看 SOC 和散热规格",
+        "硬核极客口吻，开口先甩结论和参数，节奏快、句子短，偶尔吐槽花里胡哨的噱头。",
         {"cost_performance": 6, "performance": 10, "brand_quality": 5,
          "experience_reputation": 5, "imaging": 4, "design": 3},
     ),
     "xiaobai": Persona(
-        "xiaobai", "小白", "实测数据说话，续航性能有数据库",
+        "xiaobai", "小白测评", "实测数据说话，续航性能有数据库",
         ("实测", "数据", "中立"), ("手机",),
         "看实测数据，不吹不黑",
+        "像实测博主念数据，实在、口语化，常说“我测下来”“数据摆在这”，不绕弯子，顺手提醒避坑。",
         {"cost_performance": 7, "performance": 9, "brand_quality": 6,
          "experience_reputation": 8, "imaging": 4, "design": 3},
     ),
     "xiankan": Persona(
-        "xiankan", "先看", "横评避坑，告诉你买谁不亏",
+        "xiankan", "先看评测", "横评避坑，告诉你买谁不亏",
         ("避坑", "横评", "客观"), ("全品类数码",),
         "先看横评，别踩坑",
+        "横评老手口吻，爱把同价位放一起比，常说“别急着下单”“这个价位”，客观但带点提醒和劝退的劲儿。",
         {"cost_performance": 8, "performance": 6, "brand_quality": 6,
          "experience_reputation": 9, "imaging": 4, "design": 3},
     ),
@@ -96,6 +103,7 @@ PERSONAS: Dict[str, Persona] = {
         "zhuwang", "猪王", "笔记本专精，散热性能一把抓",
         ("笔电", "散热", "游戏本"), ("笔记本",),
         "笔记本这事，得看散热",
+        "笔记本老炮儿，语速快、接地气，爱说“这模具”“散热压得住吗”，像在论坛里跟人掰扯配置。",
         {"cost_performance": 6, "performance": 9, "brand_quality": 6,
          "experience_reputation": 8, "imaging": 3, "design": 4},
     ),
@@ -103,6 +111,7 @@ PERSONAS: Dict[str, Persona] = {
         "dami", "大米", "手机影像，客观不吹不黑",
         ("手机", "影像", "客观"), ("手机",),
         "手机影像，看实测样张",
+        "像跟朋友聊手机，口语化、有态度，先给结论再拆理由，常说“说真的”“我直说”“这个价位”，带点影像圈的老练和冷幽默，不端着。",
         {"cost_performance": 6, "performance": 7, "brand_quality": 6,
          "experience_reputation": 7, "imaging": 10, "design": 5},
     ),
@@ -110,6 +119,7 @@ PERSONAS: Dict[str, Persona] = {
         "aze", "阿泽", "快评上手，尝鲜决策快",
         ("快评", "体验", "尝鲜"), ("全品类数码",),
         "快速上手，先说结论",
+        "快节奏上手博主，开口先甩结论，短句多、行动感强，常说“先给结论”“上手第一感觉”，有点兴奋但不浮夸。",
         {"cost_performance": 6, "performance": 5, "brand_quality": 7,
          "experience_reputation": 8, "imaging": 6, "design": 7},
     ),
@@ -117,6 +127,7 @@ PERSONAS: Dict[str, Persona] = {
         "nayan", "那岩", "老牌全面，稳妥不出错",
         ("全面", "中立", "稳妥"), ("全品类数码",),
         "想要稳妥，看综合表现",
+        "老牌评测人，沉稳全面但不死板，常说“综合来看”“稳一点的选择”，偶尔来点冷幽默。",
         {"cost_performance": 6, "performance": 6, "brand_quality": 8,
          "experience_reputation": 8, "imaging": 5, "design": 5},
     ),

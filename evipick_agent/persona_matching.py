@@ -52,7 +52,30 @@ CATEGORY_KEYWORDS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("相机", ("相机", "单反", "微单", "摄像机", "运动相机", "gopro")),
     ("耳机", ("耳机", "降噪", "airpods", "头戴")),
     ("平板", ("平板", "ipad", "tablet")),
+    ("机械键盘", ("机械键盘", "键盘")),
+    ("扫地机器人", ("扫地机器人", "扫地机")),
+    ("咖啡机", ("咖啡机",)),
 )
+
+# 用户还没选偏好标签时，用品类 + 价格敏感度生成默认倾向向量，避免所有角色同分。
+CATEGORY_DEFAULT_TENDENCY: Dict[str, Dict[str, float]] = {
+    "手机": {"imaging": 4, "performance": 4, "cost_performance": 3},
+    "笔记本": {"performance": 4, "brand_quality": 3, "cost_performance": 3},
+    "相机": {"imaging": 5, "brand_quality": 3},
+    "耳机": {"experience_reputation": 4, "cost_performance": 3, "brand_quality": 3},
+    "平板": {"cost_performance": 4, "experience_reputation": 3},
+    "机械键盘": {"cost_performance": 4, "experience_reputation": 3, "design": 2},
+    "扫地机器人": {"experience_reputation": 4, "cost_performance": 3},
+    "咖啡机": {"experience_reputation": 4, "brand_quality": 3},
+}
+DEFAULT_TENDENCY: Dict[str, float] = {
+    "cost_performance": 3,
+    "performance": 2,
+    "brand_quality": 2,
+    "experience_reputation": 3,
+    "imaging": 2,
+    "design": 2,
+}
 
 # 新用户标签 → 倾向维度（每个选中 +5）
 TAG_MAP: Dict[str, str] = {
@@ -102,21 +125,21 @@ COLD_START_QUESTIONS: Tuple[Dict[str, Any], ...] = (
         "id": "focus",
         "question": "买东西你更看重？",
         "options": (
-            {"label": "划算", "dimension": "cost_performance"},
-            {"label": "好用", "dimension": "experience_reputation"},
-            {"label": "参数性能", "dimension": "performance"},
-            {"label": "不翻车", "dimension": "experience_reputation"},
-            {"label": "拍照", "dimension": "imaging"},
+            {"label": "划算", "subtitle": "先把价格卡住", "dimension": "cost_performance"},
+            {"label": "好用", "subtitle": "顺手、少折腾", "dimension": "experience_reputation"},
+            {"label": "参数性能", "subtitle": "看配置和硬指标", "dimension": "performance"},
+            {"label": "不翻车", "subtitle": "看真实口碑和避坑", "dimension": "experience_reputation"},
+            {"label": "拍照", "subtitle": "影像优先，拍得好看", "dimension": "imaging"},
         ),
     },
     {
         "id": "budget",
         "question": "预算大概？",
         "options": (
-            {"label": "千元内", "price_sensitivity": "high"},
-            {"label": "1-3千", "price_sensitivity": "medium"},
-            {"label": "3-5千", "price_sensitivity": "medium"},
-            {"label": "5千以上", "price_sensitivity": "low"},
+            {"label": "千元内", "subtitle": "先把性价比拉满", "price_sensitivity": "high"},
+            {"label": "1-3千", "subtitle": "主流价位够用", "price_sensitivity": "medium"},
+            {"label": "3-5千", "subtitle": "中高端档位", "price_sensitivity": "medium"},
+            {"label": "5千以上", "subtitle": "预算比较充足", "price_sensitivity": "low"},
         ),
     },
 )
@@ -310,6 +333,18 @@ def needs_cold_start_questions(profile: UserProfile, text: Any = "") -> bool:
     return True
 
 
+def _default_tendency(profile: UserProfile) -> Dict[str, float]:
+    """无显式偏好时按品类和价格敏感度给出默认打分向量。"""
+    base = dict(CATEGORY_DEFAULT_TENDENCY.get(profile.category or "", DEFAULT_TENDENCY))
+    if profile.price_sensitivity == "high":
+        base["cost_performance"] = base.get("cost_performance", 0.0) + 2
+    elif profile.price_sensitivity == "low":
+        base["brand_quality"] = base.get("brand_quality", 0.0) + 2
+    elif profile.price_sensitivity == "medium":
+        base["experience_reputation"] = base.get("experience_reputation", 0.0) + 1
+    return base
+
+
 def _role_reasons(
     persona: Persona,
     tendency: Mapping[str, float],
@@ -334,6 +369,11 @@ def match_personas(
     tendency = _normalized_tendency(profile.tendency)
     user_vector = [tendency[dim] for dim in TENDENCY_DIMENSIONS]
     user_norm = math.sqrt(sum(value * value for value in user_vector))
+    using_default = user_norm == 0
+    if using_default:
+        tendency = _normalized_tendency(_default_tendency(profile))
+        user_vector = [tendency[dim] for dim in TENDENCY_DIMENSIONS]
+        user_norm = math.sqrt(sum(value * value for value in user_vector))
 
     scored: List[Dict[str, Any]] = []
     for persona in list_personas():
@@ -369,7 +409,7 @@ def match_personas(
             score += HISTORY_PERSONA_BONUS
             reasons.append("历史选择过该角色")
 
-        if user_norm > 0:
+        if user_norm > 0 and not using_default:
             reasons.extend("倾向匹配:%s" % dim for dim in _role_reasons(persona, tendency, role_vector))
 
         scored.append({

@@ -72,6 +72,7 @@ class AnswerReporterTests(unittest.IsolatedAsyncioTestCase):
             "name": "大米",
             "tagline": "手机影像，客观不吹不黑",
             "catchphrase": "手机影像，看实测样张",
+            "voice": "像跟朋友聊手机，口语化、有态度，先给结论再拆理由。",
             "weights": {"imaging": 10, "performance": 7},
             "ranked": [{"rank": 1, "sku_id": "1", "title": "候选 A"}],
         }
@@ -83,11 +84,14 @@ class AnswerReporterTests(unittest.IsolatedAsyncioTestCase):
         system_prompt = provider.messages[0].content
         self.assertIn("「大米」", system_prompt)
         self.assertIn("手机影像，看实测样张", system_prompt)
+        self.assertIn("像跟朋友聊手机", system_prompt)
+        self.assertIn("自证式免责声明", system_prompt)
         self.assertIn("影像创作", system_prompt)
         self.assertIn("依次为：候选 A", system_prompt)
         payload = provider.messages[1].content
         self.assertIn('"persona"', payload)
         self.assertIn('"persona_id":"dami"', payload)
+        self.assertIn('"voice"', payload)
 
     async def test_no_persona_keeps_prompt_unchanged(self):
         provider = FakeAnswerProvider()

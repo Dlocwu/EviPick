@@ -378,7 +378,9 @@ def _executed_tool_count(plan: Any, execution: Any, tool_names: Any) -> int:
 
 
 def _user_action_error_codes(execution: Any) -> list:
-    blocking = set()
+    blocking = {
+        "ZHIHU_NOT_LOGGED_IN",
+    }
     found = []
     for detail in execution.error_details.values():
         code = detail.get("code")

@@ -22,6 +22,12 @@ const paths: Record<string, ReactNode> = {
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7v.1" /></>,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
   shield: <><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z" /><path d="m8 12 3 3 5-6" /></>,
+  phone: <><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M10.5 18.5h3" /></>,
+  headphone: <><path d="M4 14v-2a8 8 0 0 1 16 0v2" /><rect x="3" y="13" width="4" height="7" rx="2" /><rect x="17" y="13" width="4" height="7" rx="2" /></>,
+  laptop: <><rect x="4" y="4" width="16" height="11" rx="2" /><path d="M2 19h20" /></>,
+  camera: <><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" /><circle cx="12" cy="13" r="3.2" /></>,
+  tablet: <><rect x="4" y="3" width="16" height="18" rx="2.5" /><path d="M11 18h2" /></>,
+  keyboard: <><rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7 14h10" /></>,
 };
 export function Icon({ name, className = '' }: { name: string; className?: string }) {
   return <svg className={`icon ${className}`} viewBox="0 0 24 24" aria-hidden="true">{paths[name] || paths.info}</svg>;

@@ -48,8 +48,8 @@
       "persona_id": "dami",
       "max_recommendations": 3,
       "answer_contains": [
-        "按自己的偏好",
-        "大米"
+        "优先推荐",
+        "手机影像，看实测样张"
       ],
       "metrics_counts": {
         "persona_cards_shown": 1,
@@ -71,7 +71,7 @@
       "persona_id": "jike",
       "last_agent_message": "预算4000买手机，拍照好一点",
       "answer_contains": [
-        "极客"
+        "先看 SOC 和散热规格"
       ],
       "metrics_counts": {
         "persona_selected": 1,

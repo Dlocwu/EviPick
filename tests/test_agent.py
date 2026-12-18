@@ -946,13 +946,13 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         result = await EviPickAgent(build_mock_registry()).run("你好，我想买一个1w左右的电脑")
         self.assertEqual(result.trace["goal"]["budget_max_cents"], 1000000)
         self.assertNotIn("预算大概是多少", result.answer)
-        self.assertIn("主要是办公、游戏、设计剪辑还是便携使用", result.answer)
+        self.assertIn("买电脑主要拿来做什么", result.answer)
 
     async def test_clarification_does_not_repeat_an_existing_budget(self):
         result = await EviPickAgent(build_mock_registry()).run("预算2000元，我想买茅台")
         self.assertEqual(result.intent, Intent.OPEN_ENDED)
         self.assertNotIn("预算大概是多少", result.answer)
-        self.assertIn("最在意什么规格或使用场景", result.answer)
+        self.assertIn("买茅台的话，你最看重什么", result.answer)
         self.assertEqual(result.trace["tools"], [])
 
     async def test_llm_failure_trace_contains_safe_diagnostic(self):

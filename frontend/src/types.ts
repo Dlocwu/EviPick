@@ -1,7 +1,18 @@
 export type Mode = 'api' | 'demo';
-export type View = 'chat' | 'history' | 'monitors';
+export type View = 'discover' | 'chat' | 'history' | 'monitors';
 export type Phase = 'idle' | 'awaiting_clarification' | 'awaiting_zhihu_consent' |
   'awaiting_platform_confirmation' | 'awaiting_commerce_confirmation';
+export interface QuickReplyChoice { label: string; subtitle?: string }
+export interface QuickReplyQuestion { id: string; question: string; multi?: boolean; options: QuickReplyChoice[] }
+export interface QuickReplyOption {
+  index: number; personaId?: string; name?: string; tagline?: string; catchphrase?: string;
+  avatar?: string; tags: string[]; dominantDimension?: string; matchScore?: number; reply: string;
+}
+export interface QuickReplies {
+  kind: 'cold_start_questions' | 'persona_selection';
+  questions?: QuickReplyQuestion[];
+  options?: QuickReplyOption[];
+}
 export interface Candidate {
   id: string;
   title: string;
@@ -12,6 +23,7 @@ export interface Candidate {
   shippingCurrency?: string;
   currency?: string;
   condition?: string;
+  features?: string[];
   observedAt?: string;
   source?: string;
   imageUrl?: string;
@@ -39,6 +51,8 @@ export interface Reply {
   sources: string[];
   errors: string[];
   proposedPlatform?: string;
+  personaName?: string;
+  quickReplies?: QuickReplies;
 }
 export interface ChatJob {
   id: string; sessionId: string; status: 'queued' | 'running' | 'complete' | 'failed'; stage: string;
