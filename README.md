@@ -201,23 +201,19 @@ Windows 上如果命令是 `python` 而不是 `python3`，将本文命令中的 
 
 ## 5. 获取并安装项目
 
-### 5.1 获取仓库权限
-
-EviPick 仓库的访问申请、订单绑定和 GitHub Organization 邀请流程见 [`申请流程.md`](申请流程.md)。获得权限后再克隆仓库。
-
-### 5.2 克隆代码
+### 5.1 克隆代码
 
 SSH：
 
 ```bash
-git clone git@github.com:BiscuitAI541/EviPick.git
+git clone git@github.com:Dlocwu/EviPick.git
 cd EviPick
 ```
 
 HTTPS：
 
 ```bash
-git clone https://github.com/BiscuitAI541/EviPick.git
+git clone https://github.com/Dlocwu/EviPick.git
 cd EviPick
 ```
 
@@ -933,7 +929,6 @@ Agent.md                   # Agent 角色、证据与安全边界
 - [后续工程完善](#后续工程完善)：下一阶段优先事项
 - [`wiki/核心代码详解.md`](wiki/核心代码详解.md)：按源码阅读核心链路
 - [`wiki/技术亮点.md`](wiki/技术亮点.md)：技术亮点总结
-- [`申请流程.md`](申请流程.md)：仓库申请与下载流程
 
 ## 后续工程完善
 
