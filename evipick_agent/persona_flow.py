@@ -658,7 +658,7 @@ def _extract_budget_max(text: str) -> Optional[int]:
     )
     if not match:
         match = re.search(
-            r"[¥￥]?\s*(\d+(?:\.\d+)?)\s*(万|千|[wWkK])?\s*(?:元|块)?\s*(?:以内|以下|左右|封顶)",
+            r"[¥￥]?\s*(\d+(?:\.\d+)?)\s*(万|千|[wWkK])?\s*(?:元|块)?\s*(?:以内|以下|左右|封顶|之内|内)",
             text,
             re.IGNORECASE,
         )
@@ -742,7 +742,7 @@ def _parse_adjustment(
     if budget_min is not None:
         adjustment.budget_min_cents = budget_min
     budget = _extract_budget_max(text)
-    if budget_min is not None and not re.search(r"(以内|以下|封顶|左右|到|至)", text):
+    if budget_min is not None and not re.search(r"(以内|以下|封顶|左右|之内|内|到|至)", text):
         budget = None
     if budget is not None:
         adjustment.budget_max_cents = budget
