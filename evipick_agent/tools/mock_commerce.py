@@ -20,7 +20,7 @@ CATALOG: List[Dict[str, Any]] = [
         "lowest_price_cents": 479900, "lowest_price_date": "2026-06-18",
         "price_percentile": 0.20, "comment_score": 0.95,
         "features": ["办公", "便携", "轻薄"],
-        "img_url": "/products/laptops.jpg",
+        "img_url": "/products/lp-001.jpg",
     },
     {
         "sku_id": "LP-002", "title": "华硕 Zenbook 14 轻薄笔记本电脑",
@@ -28,7 +28,7 @@ CATALOG: List[Dict[str, Any]] = [
         "lowest_price_cents": 549900, "lowest_price_date": "2026-06-18",
         "price_percentile": 0.30, "comment_score": 0.93,
         "features": ["办公", "便携", "轻薄"],
-        "img_url": "/products/laptops.jpg",
+        "img_url": "/products/lp-002.jpg",
     },
     {
         "sku_id": "LP-003", "title": "Apple MacBook Air 轻薄笔记本电脑",
@@ -36,7 +36,7 @@ CATALOG: List[Dict[str, Any]] = [
         "lowest_price_cents": 649900, "lowest_price_date": "2026-06-18",
         "price_percentile": 0.35, "comment_score": 0.94,
         "features": ["办公", "便携", "轻薄"],
-        "img_url": "/products/laptops.jpg",
+        "img_url": "/products/lp-003.jpg",
     },
     {
         "sku_id": "LP-004", "title": "RedmiBook Pro 14 2026 轻薄笔记本电脑",
@@ -44,7 +44,7 @@ CATALOG: List[Dict[str, Any]] = [
         "lowest_price_cents": 449900, "lowest_price_date": "2026-08-02",
         "price_percentile": 0.25, "comment_score": 0.93,
         "features": ["办公", "便携", "轻薄"],
-        "img_url": "/products/laptops.jpg",
+        "img_url": "/products/lp-004.jpg",
     },
     {
         "sku_id": "LP-005", "title": "荣耀 MagicBook X14 轻薄笔记本电脑",
@@ -52,7 +52,7 @@ CATALOG: List[Dict[str, Any]] = [
         "lowest_price_cents": 409900, "lowest_price_date": "2026-07-18",
         "price_percentile": 0.22, "comment_score": 0.92,
         "features": ["办公", "便携", "轻薄"],
-        "img_url": "/products/laptops.jpg",
+        "img_url": "/products/lp-005.jpg",
     },
     {
         "sku_id": "KB-001",
@@ -65,7 +65,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.22,
         "comment_score": 0.96,
         "features": ["无线", "办公", "浅色", "矮轴"],
-        "img_url": "/products/keyboards.jpg",
+        "img_url": "/products/kb-001.jpg",
     },
     {
         "sku_id": "KB-002",
@@ -78,7 +78,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.15,
         "comment_score": 0.93,
         "features": ["静音", "无线", "浅色", "办公"],
-        "img_url": "/products/keyboards.jpg",
+        "img_url": "/products/kb-002.jpg",
     },
     {
         "sku_id": "KB-003",
@@ -91,7 +91,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.35,
         "comment_score": 0.91,
         "features": ["静音", "办公"],
-        "img_url": "/products/keyboards.jpg",
+        "img_url": "/products/kb-003.jpg",
     },
     {
         "sku_id": "KB-004",
@@ -104,7 +104,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.20,
         "comment_score": 0.90,
         "features": ["无线", "办公", "游戏"],
-        "img_url": "/products/keyboards.jpg",
+        "img_url": "/products/kb-004.jpg",
     },
     {
         "sku_id": "KB-005",
@@ -117,7 +117,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.28,
         "comment_score": 0.89,
         "features": ["办公", "游戏"],
-        "img_url": "/products/keyboards.jpg",
+        "img_url": "/products/kb-005.jpg",
     },
     {
         "sku_id": "HP-001",
@@ -130,7 +130,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.72,
         "comment_score": 0.97,
         "features": ["无线", "降噪", "通勤"],
-        "img_url": "/products/earbuds.jpg",
+        "img_url": "/products/hp-001.jpg",
     },
     {
         "sku_id": "HP-002",
@@ -143,7 +143,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.18,
         "comment_score": 0.94,
         "features": ["无线", "降噪", "通勤"],
-        "img_url": "/products/earbuds.jpg",
+        "img_url": "/products/hp-002.jpg",
     },
     {
         "sku_id": "HP-003",
@@ -156,7 +156,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.30,
         "comment_score": 0.93,
         "features": ["无线", "降噪", "通勤"],
-        "img_url": "/products/earbuds.jpg",
+        "img_url": "/products/hp-003.jpg",
     },
     {
         "sku_id": "HP-004",
@@ -169,7 +169,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.22,
         "comment_score": 0.92,
         "features": ["无线", "降噪", "通勤"],
-        "img_url": "/products/earbuds.jpg",
+        "img_url": "/products/hp-004.jpg",
     },
     {
         "sku_id": "PH-001",
@@ -182,7 +182,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.82,
         "comment_score": 0.95,
         "features": [],
-        "img_url": "/products/phones.jpg",
+        "img_url": "/products/ph-001.jpg",
     },
     {
         "sku_id": "PH-002",
@@ -195,7 +195,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.25,
         "comment_score": 0.94,
         "features": ["拍照", "续航"],
-        "img_url": "/products/phones.jpg",
+        "img_url": "/products/ph-002.jpg",
     },
     {
         "sku_id": "PH-003",
@@ -208,7 +208,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.28,
         "comment_score": 0.93,
         "features": ["拍照", "性能"],
-        "img_url": "/products/phones.jpg",
+        "img_url": "/products/ph-003.jpg",
     },
     {
         "sku_id": "PH-004",
@@ -221,7 +221,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.30,
         "comment_score": 0.92,
         "features": ["拍照", "续航"],
-        "img_url": "/products/phones.jpg",
+        "img_url": "/products/ph-004.jpg",
     },
     {
         "sku_id": "CA-001",
@@ -234,7 +234,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.32,
         "comment_score": 0.94,
         "features": ["旅行", "入门", "轻便"],
-        "img_url": "/products/cameras.jpg",
+        "img_url": "/products/ca-001.jpg",
     },
     {
         "sku_id": "CA-002",
@@ -247,7 +247,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.36,
         "comment_score": 0.95,
         "features": ["旅行", "入门", "轻便"],
-        "img_url": "/products/cameras.jpg",
+        "img_url": "/products/ca-002.jpg",
     },
     {
         "sku_id": "CA-003",
@@ -260,7 +260,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.25,
         "comment_score": 0.93,
         "features": ["旅行", "入门", "轻便"],
-        "img_url": "/products/cameras.jpg",
+        "img_url": "/products/ca-003.jpg",
     },
     {
         "sku_id": "TB-001",
@@ -273,7 +273,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.22,
         "comment_score": 0.93,
         "features": ["追剧", "学习"],
-        "img_url": "/products/tablets.jpg",
+        "img_url": "/products/tb-001.jpg",
     },
     {
         "sku_id": "TB-002",
@@ -286,7 +286,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.28,
         "comment_score": 0.94,
         "features": ["追剧", "学习"],
-        "img_url": "/products/tablets.jpg",
+        "img_url": "/products/tb-002.jpg",
     },
     {
         "sku_id": "TB-003",
@@ -299,7 +299,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.18,
         "comment_score": 0.91,
         "features": ["追剧", "学习"],
-        "img_url": "/products/tablets.jpg",
+        "img_url": "/products/tb-003.jpg",
     },
     {
         "sku_id": "VC-001",
@@ -312,7 +312,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.42,
         "comment_score": 0.95,
         "features": [],
-        "img_url": "/products/vacuums.jpg",
+        "img_url": "/products/vc-001.jpg",
     },
     {
         "sku_id": "VC-002",
@@ -325,7 +325,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.35,
         "comment_score": 0.94,
         "features": [],
-        "img_url": "/products/vacuums.jpg",
+        "img_url": "/products/vc-002.jpg",
     },
     {
         "sku_id": "VC-003",
@@ -338,7 +338,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.38,
         "comment_score": 0.93,
         "features": [],
-        "img_url": "/products/vacuums.jpg",
+        "img_url": "/products/vc-003.jpg",
     },
     {
         "sku_id": "CF-001",
@@ -351,7 +351,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.48,
         "comment_score": 0.92,
         "features": [],
-        "img_url": "/products/coffee.jpg",
+        "img_url": "/products/cf-001.jpg",
     },
     {
         "sku_id": "CF-002",
@@ -364,7 +364,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.40,
         "comment_score": 0.91,
         "features": [],
-        "img_url": "/products/coffee.jpg",
+        "img_url": "/products/cf-002.jpg",
     },
     {
         "sku_id": "CF-003",
@@ -377,7 +377,7 @@ CATALOG: List[Dict[str, Any]] = [
         "price_percentile": 0.30,
         "comment_score": 0.90,
         "features": [],
-        "img_url": "/products/coffee.jpg",
+        "img_url": "/products/cf-003.jpg",
     },
 ]
 

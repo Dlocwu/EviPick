@@ -550,6 +550,7 @@ def _followup_answer(
 @dataclass
 class Adjustment:
     budget_max_cents: Optional[int] = None
+    budget_min_cents: Optional[int] = None
     features: List[str] = field(default_factory=list)
     exclude_terms: List[str] = field(default_factory=list)
     required_brand: Optional[str] = None
@@ -672,6 +673,40 @@ def _extract_budget_max(text: str) -> Optional[int]:
     return int(round(value * 100))
 
 
+def _extract_budget_min(text: str) -> Optional[int]:
+    match = re.search(
+        r"(?:预算|价位|价格|高于|大于|超过|至少)?\s*[¥￥]?\s*(\d+(?:\.\d+)?)\s*(万|千|[wWkK])?\s*(?:元|块)?\s*(?:以上|起|往上)",
+        text,
+        re.IGNORECASE,
+    )
+    if not match:
+        match = re.search(
+            r"(?:高于|大于|超过|至少)\s*[¥￥]?\s*(\d+(?:\.\d+)?)\s*(万|千|[wWkK])?\s*(?:元|块)?",
+            text,
+            re.IGNORECASE,
+        )
+    if not match:
+        return None
+    value = float(match.group(1))
+    unit = (match.group(2) or "").lower()
+    if unit in {"万", "w"}:
+        value *= 10000
+    elif unit in {"千", "k"}:
+        value *= 1000
+    return int(round(value * 100))
+
+
+def _budget_allows(rec: Dict[str, Any], session: ConversationSession) -> bool:
+    cents = rec.get("current_price_cents")
+    if not isinstance(cents, int) or isinstance(cents, bool):
+        return True
+    if isinstance(session.budget_min_cents, int) and cents < session.budget_min_cents:
+        return False
+    if isinstance(session.budget_max_cents, int) and cents > session.budget_max_cents:
+        return False
+    return True
+
+
 def _extract_adjust_features(text: str) -> List[str]:
     if _QUESTION_RE.search(text) and not _PREF_CUE_RE.search(text):
         return []
@@ -703,10 +738,15 @@ def _parse_adjustment(
     ):
         adjustment.category = category
         adjustment.reset = True
+    budget_min = _extract_budget_min(text)
+    if budget_min is not None:
+        adjustment.budget_min_cents = budget_min
     budget = _extract_budget_max(text)
+    if budget_min is not None and not re.search(r"(以内|以下|封顶|左右|到|至)", text):
+        budget = None
     if budget is not None:
         adjustment.budget_max_cents = budget
-    if adjustment.budget_max_cents is None and _PRICE_DOWN_RE.search(text) and recs:
+    if adjustment.budget_max_cents is None and budget_min is None and _PRICE_DOWN_RE.search(text) and recs:
         top_cents = recs[0].get("current_price_cents")
         if isinstance(top_cents, int) and not isinstance(top_cents, bool) and top_cents > 0:
             target = int(top_cents * 0.9 // 10000) * 10000
@@ -743,6 +783,7 @@ def _parse_adjustment(
     if any(
         [
             adjustment.budget_max_cents is not None,
+            adjustment.budget_min_cents is not None,
             adjustment.features,
             adjustment.exclude_terms,
             adjustment.required_brand,
@@ -804,7 +845,14 @@ def _adjustment_summary(
     parts: List[str] = []
     if adjustment.category:
         parts.append("换成%s" % adjustment.category)
-    if adjustment.budget_max_cents is not None and isinstance(
+    if isinstance(session.budget_min_cents, int) and isinstance(session.budget_max_cents, int):
+        parts.append(
+            "预算%d-%d元"
+            % (round(session.budget_min_cents / 100), round(session.budget_max_cents / 100))
+        )
+    elif isinstance(session.budget_min_cents, int):
+        parts.append("预算%d元以上" % round(session.budget_min_cents / 100))
+    elif adjustment.budget_max_cents is not None and isinstance(
         session.budget_max_cents, int
     ):
         parts.append("预算%d元以内" % round(session.budget_max_cents / 100))
@@ -1077,6 +1125,12 @@ class PersonaFlow:
             session.last_recommendations = []
         if adjustment.budget_max_cents is not None:
             session.budget_max_cents = adjustment.budget_max_cents
+            if adjustment.budget_min_cents is None:
+                session.budget_min_cents = None
+        if adjustment.budget_min_cents is not None:
+            session.budget_min_cents = adjustment.budget_min_cents
+            if adjustment.budget_max_cents is None:
+                session.budget_max_cents = None
         for feature in adjustment.features:
             if feature not in state.adjust_features:
                 state.adjust_features.append(feature)
@@ -1128,6 +1182,7 @@ class PersonaFlow:
             for rec in (result.response.trace.get("recommendations") or [])
             if isinstance(rec, dict)
         ]
+        recs = [rec for rec in recs if _budget_allows(rec, session)]
         filtered = _filter_adjusted_records(recs, state)
         boosted = _boost_adjusted_records(filtered, state.adjust_features)
         summary = _adjustment_summary(adjustment, session, state)
