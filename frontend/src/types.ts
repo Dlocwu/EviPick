@@ -52,6 +52,7 @@ export interface Reply {
   errors: string[];
   proposedPlatform?: string;
   personaName?: string;
+  personaId?: string;
   quickReplies?: QuickReplies;
 }
 export interface ChatJob {

@@ -111,7 +111,7 @@ export function parseReply(raw: unknown): Reply {
     issues: Array.isArray(data.issues) ? data.issues.map(issue => string(record(issue).code)).filter((item): item is string => !!item) : [],
     sources: evidenceTools.filter(tool => tool.startsWith('commerce_') || tool.startsWith('zhihu_')),
     errors: Object.keys(record(trace.execution_errors)), proposedPlatform: string(trace.proposed_platform),
-    personaName: string(persona.name), quickReplies: quickReplies(trace.quick_replies) };
+    personaName: string(persona.name), personaId: string(persona.persona_id), quickReplies: quickReplies(trace.quick_replies) };
 }
 export function parseSnapshot(raw: unknown): Snapshot {
   const data = record(raw);

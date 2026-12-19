@@ -236,6 +236,7 @@ textarea { resize: vertical; min-height: 55px; max-height: 190px; }
 .assistant-heading { display: flex; gap: 9px; align-items: center; font-size: 15px; font-weight: 700; }
 .assistant-heading .brand-dot { width: 26px; height: 26px; border-radius: 9px; background: linear-gradient(140deg, #b6def8, #6fb4e4); margin: 0; position: relative; box-shadow: 0 5px 12px rgba(127, 189, 232, .3); }
 .assistant-heading .brand-dot::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: 6px; height: 7px; border-radius: 6px 6px 3px 3px; background: rgba(255, 255, 255, .72); clip-path: polygon(0 55%, 22% 25%, 45% 62%, 68% 18%, 100% 50%, 100% 100%, 0 100%); }
+.assistant-heading .assistant-avatar { width: 26px; height: 26px; border-radius: 9px; object-fit: cover; flex-shrink: 0; box-shadow: 0 5px 12px rgba(127, 189, 232, .3); }
 .verification-label { font-size: 11px; font-weight: 500; color: var(--muted); margin-left: auto; background: var(--accent-soft); border-radius: var(--radius-pill); padding: 3px 10px; white-space: nowrap; }
 .verification-label.verified { color: var(--success); background: var(--success-soft); }
 .waiting { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: 13px; padding: 18px 0 4px; }

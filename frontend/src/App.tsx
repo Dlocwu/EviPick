@@ -16,6 +16,17 @@ import { QuickReplies } from './components/QuickReplies';
 import { History } from './components/History';
 import { Monitors, formatDate } from './components/Monitors';
 
+function AssistantHeading({ personaId, name }: { personaId?: string; name?: string }) {
+  const [failed, setFailed] = useState(false);
+  const avatar = personaId ? `/avatars/${personaId}.jpg` : '';
+  return <div className="assistant-heading">
+    {avatar && !failed
+      ? <img className="assistant-avatar" src={avatar} alt="" loading="lazy" onError={() => setFailed(true)} />
+      : <span className="brand-dot" />}
+    {name || 'EviPick'}
+  </div>;
+}
+
 function CandidateDetail({ candidate, mock, fallbackSource }: {
   candidate: Candidate; mock: boolean; fallbackSource?: string;
 }) {
@@ -163,7 +174,7 @@ export default function App() {
             <div className="conversation" ref={feed}>
               <div className="conversation-heading"><div><h1>{store.active.title}</h1><p>{formatDate(store.active.createdAt)}</p></div><button className="icon-button" disabled={store.busy} aria-label="重命名" onClick={() => openRename(store.active!)}><Icon name="edit" /></button></div>
               {store.active.expired && <div className="error-state" role="alert"><p>会话已过期，本机记录仍可查看。</p><button className="primary" disabled={store.busy} onClick={newConversation}>开始新的决策</button></div>}
-              {store.active.turns.map((turn, index) => <article className="turn" key={turn.id}><div className="user-message">{turn.user}</div><div className="assistant-message"><div className="assistant-heading"><span className="brand-dot" />{turn.reply?.personaName || 'EviPick'}</div>
+              {store.active.turns.map((turn, index) => <article className="turn" key={turn.id}><div className="user-message">{turn.user}</div><div className="assistant-message"><AssistantHeading personaId={turn.reply?.personaId} name={turn.reply?.personaName} />
                 {turn.status === 'pending' ? <div className="waiting" role="status"><span className="spinner" />{({ queued: '研究已排队……', understanding: '正在理解需求……', planning: '正在制定研究计划……', researching: '正在查询商品与来源……', writing: '正在整理研究结果……', verifying: '正在核验回答……' } as Record<string, string>)[turn.stage || ''] || '正在提交研究……'}<small>停止等待后，可恢复会话继续查看结果。</small></div>
                   : turn.answer ? <>{turn.reply?.quickReplies ? <QuickReplies data={turn.reply.quickReplies} onSend={send} disabled={store.busy || !canSend || !!uncertain || index !== store.active!.turns.length - 1} /> : <AnswerText text={turn.answer} mock={mock} />}{turn.reply && <Candidates reply={turn.reply} mock={mock}
                     onEvidence={candidate => setDialog({ kind: 'candidate', candidate, mock })} onModel={model => setDialog({ kind: 'model', model, mock })}
