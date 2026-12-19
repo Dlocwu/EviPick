@@ -551,6 +551,7 @@ def _followup_answer(
 class Adjustment:
     budget_max_cents: Optional[int] = None
     budget_min_cents: Optional[int] = None
+    budget_around_cents: Optional[int] = None
     features: List[str] = field(default_factory=list)
     exclude_terms: List[str] = field(default_factory=list)
     required_brand: Optional[str] = None
@@ -673,6 +674,23 @@ def _extract_budget_max(text: str) -> Optional[int]:
     return int(round(value * 100))
 
 
+def _extract_budget_around(text: str) -> Optional[int]:
+    match = re.search(
+        r"(?:预算|价位|价格|大概)?\s*[¥￥]?\s*(\d+(?:\.\d+)?)\s*(万|千|[wWkK])?\s*(?:元|块)?\s*(?:左右|上下|附近)",
+        text,
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    value = float(match.group(1))
+    unit = (match.group(2) or "").lower()
+    if unit in {"万", "w"}:
+        value *= 10000
+    elif unit in {"千", "k"}:
+        value *= 1000
+    return int(round(value * 100))
+
+
 def _extract_budget_min(text: str) -> Optional[int]:
     match = re.search(
         r"(?:预算|价位|价格|高于|大于|超过|至少)?\s*[¥￥]?\s*(\d+(?:\.\d+)?)\s*(万|千|[wWkK])?\s*(?:元|块)?\s*(?:以上|起|往上)",
@@ -738,14 +756,21 @@ def _parse_adjustment(
     ):
         adjustment.category = category
         adjustment.reset = True
-    budget_min = _extract_budget_min(text)
-    if budget_min is not None:
-        adjustment.budget_min_cents = budget_min
-    budget = _extract_budget_max(text)
-    if budget_min is not None and not re.search(r"(以内|以下|封顶|左右|之内|内|到|至)", text):
-        budget = None
-    if budget is not None:
-        adjustment.budget_max_cents = budget
+    around = _extract_budget_around(text)
+    budget_min = None
+    if around is not None:
+        adjustment.budget_around_cents = around
+        adjustment.budget_min_cents = int(round(around * 0.7))
+        adjustment.budget_max_cents = int(round(around * 1.3))
+    else:
+        budget_min = _extract_budget_min(text)
+        if budget_min is not None:
+            adjustment.budget_min_cents = budget_min
+        budget = _extract_budget_max(text)
+        if budget_min is not None and not re.search(r"(以内|以下|封顶|左右|之内|内|到|至)", text):
+            budget = None
+        if budget is not None:
+            adjustment.budget_max_cents = budget
     if adjustment.budget_max_cents is None and budget_min is None and _PRICE_DOWN_RE.search(text) and recs:
         top_cents = recs[0].get("current_price_cents")
         if isinstance(top_cents, int) and not isinstance(top_cents, bool) and top_cents > 0:
@@ -784,6 +809,7 @@ def _parse_adjustment(
         [
             adjustment.budget_max_cents is not None,
             adjustment.budget_min_cents is not None,
+            adjustment.budget_around_cents is not None,
             adjustment.features,
             adjustment.exclude_terms,
             adjustment.required_brand,
@@ -845,7 +871,9 @@ def _adjustment_summary(
     parts: List[str] = []
     if adjustment.category:
         parts.append("换成%s" % adjustment.category)
-    if isinstance(session.budget_min_cents, int) and isinstance(session.budget_max_cents, int):
+    if adjustment.budget_around_cents is not None:
+        parts.append("预算%d元左右" % round(adjustment.budget_around_cents / 100))
+    elif isinstance(session.budget_min_cents, int) and isinstance(session.budget_max_cents, int):
         parts.append(
             "预算%d-%d元"
             % (round(session.budget_min_cents / 100), round(session.budget_max_cents / 100))
@@ -1049,7 +1077,7 @@ class PersonaFlow:
                 )
                 if adjusted is not None:
                     return adjusted
-            followup = self._persona_followup(session, state, clean_message)
+            followup = await self._persona_followup(session, state, clean_message)
             if followup is not None:
                 return followup
             apply_text(state.profile, clean_message)
@@ -1093,6 +1121,99 @@ class PersonaFlow:
                 if persona.name in text or persona.persona_id in lowered:
                     return persona.persona_id
         return None
+
+    async def _llm_persona_reply(
+        self,
+        persona: Any,
+        recs: List[Dict[str, Any]],
+        message: str,
+        mode: str,
+        summary: str = "",
+        old_recs: Optional[List[Dict[str, Any]]] = None,
+    ) -> Optional[str]:
+        """调用对话模型，按角色人设 + 行为/语言/事实约束生成推荐或追问回复。"""
+        agent = getattr(self.manager, "agent", None)
+        provider = getattr(agent, "llm_provider", None) if agent is not None else None
+        if provider is None or not recs:
+            return None
+        try:
+            from .llm.models import LLMMessage
+        except Exception:  # noqa: BLE001
+            return None
+        weights = dict(getattr(persona, "weights", {}) or {})
+        dominant = max(weights, key=lambda dim: float(weights.get(dim, 0.0))) if weights else ""
+        rec_lines = []
+        for index, rec in enumerate(recs[:3], 1):
+            parts = [str(rec.get("title") or "").strip(), _price_text(rec)]
+            condition = str(rec.get("condition") or "").strip()
+            if condition:
+                parts.append("成色%s" % condition)
+            features = [str(f).strip() for f in (rec.get("features") or []) if str(f).strip()]
+            if features:
+                parts.append("标签：%s" % "、".join(features[:4]))
+            rec_lines.append("%d. %s" % (index, " | ".join(parts)))
+        system = "\n".join(
+            [
+                "你是 EviPick 的带货博主角色回复 Agent，当前角色「%s」。" % persona.name,
+                "[Persona] 人设：%s；口头禅：%s（自然融入一次即可，不要硬塞）；说话风格：%s；偏好维度：%s。"
+                % (
+                    persona.tagline,
+                    persona.catchphrase,
+                    persona.voice,
+                    _DIMENSION_OPENINGS.get(dominant, dominant),
+                ),
+                "[Behavior] 只根据下面给出的候选商品和用户消息回答，不改变候选集合、价格和事实。条件调整时先用一句自然的话回应用户的新条件，再按“主推 + 备选”介绍本轮候选（只有一款就直说这款符合条件）；普通追问时直接回答用户问题，不要机械重复三款；首次推荐时按“优先推荐 + 备选 + 价差 + 核心优势 + 适合人群”说清楚。",
+                "[Language] 口语化、短句、像真人博主聊天；不要用“按你刚调的条件（…）重新筛了一遍”这种模板句；人民币价格写成“2899 元”；不要分点、不要标题、不要 Markdown；整体控制在 3-4 句内。",
+                "[Constraint] 不得编造价格、参数、型号或卖点；提到的每个价格必须来自候选列表或两款价差；没有返回的信息就说这次没返回，不替它下结论；不要提 eBay 或知乎。",
+            ]
+        )
+        lines = [
+            "用户消息：%s" % message,
+            "本轮类型：%s"
+            % {"recommend": "首次/重新推荐", "adjustment": "条件调整", "followup": "继续追问"}.get(
+                mode, mode
+            ),
+        ]
+        if summary:
+            lines.append("本轮条件：%s" % summary)
+        if mode == "adjustment" and old_recs:
+            lines.append("上一轮推荐：%s" % "、".join(str(r.get("title") or "") for r in old_recs[:3]))
+        lines.append("当前候选（已按角色偏好排序，只能从这里选）：")
+        lines.extend(rec_lines)
+        if mode == "followup":
+            lines.append("要求：直接回答用户这个问题；如问续航/拍照/降噪等具体参数，只能引用候选里的标签，没写就明说没返回。")
+        elif mode == "adjustment":
+            lines.append("要求：先自然回应用户调整后的条件，再介绍本轮候选；不要出现“重新筛了一遍”这种机械说法。")
+        else:
+            lines.append("要求：按主推、备选顺序介绍候选，说清价格、核心优势、适合人群，有价差可顺带说省多少。")
+        try:
+            response = await provider.complete(
+                [LLMMessage("system", system), LLMMessage("user", "\n".join(lines))],
+                max_tokens=420,
+                temperature=0.6,
+            )
+        except Exception:  # noqa: BLE001 - 模型失败时回退模板
+            return None
+        text = str(getattr(response, "text", "") or "").strip()
+        if not text or len(text) > 520 or re.search(r"ebay|知乎", text, re.IGNORECASE):
+            return None
+        allowed = set()
+        for rec in list(recs) + list(old_recs or []):
+            cents = rec.get("current_price_cents")
+            if isinstance(cents, int) and not isinstance(cents, bool):
+                allowed.add(round(cents / 100.0, 2))
+        for i in range(len(recs)):
+            for j in range(i + 1, len(recs)):
+                a = recs[i].get("current_price_cents")
+                b = recs[j].get("current_price_cents")
+                if isinstance(a, int) and isinstance(b, int):
+                    allowed.add(round(abs(a - b) / 100.0, 2))
+        for number in re.findall(r"\d+(?:\.\d+)?", "%s %s" % (message, summary)):
+            allowed.add(round(float(number), 2))
+        for match in re.finditer(r"(\d+(?:\.\d+)?)\s*元", text):
+            if round(float(match.group(1)), 2) not in allowed:
+                return None
+        return text
 
     async def _apply_adjustment(
         self,
@@ -1166,7 +1287,9 @@ class PersonaFlow:
             parts.append(state.required_brand)
         if state.adjust_features:
             parts.append(" ".join(state.adjust_features))
-        if isinstance(session.budget_max_cents, int) and session.budget_max_cents > 0:
+        if adjustment.budget_around_cents is not None:
+            parts.append("预算%d元左右" % round(adjustment.budget_around_cents / 100))
+        elif isinstance(session.budget_max_cents, int) and session.budget_max_cents > 0:
             parts.append("预算%d元以内" % round(session.budget_max_cents / 100))
         query = "，".join(parts)
         self._persist(session, state)
@@ -1217,9 +1340,17 @@ class PersonaFlow:
         session.last_recommendations = boosted
         if adjustment.features or adjustment.reset:
             session.features = list(state.adjust_features)
-        answer = "按你刚调的条件（%s）重新筛了一遍。%s" % (
-            summary,
-            _natural_persona_answer(persona, boosted),
+        llm_answer = await self._llm_persona_reply(
+            persona,
+            boosted,
+            message,
+            mode="adjustment",
+            summary=summary,
+            old_recs=old_recs,
+        )
+        answer = llm_answer or (
+            "按你刚调的条件（%s）重新筛了一遍。%s"
+            % (summary, _natural_persona_answer(persona, boosted))
         )
         result.response.answer = answer
         result.response.trace["workflow_stage"] = "persona_adjusted"
@@ -1232,13 +1363,13 @@ class PersonaFlow:
         )
         return result
 
-    def _persona_followup(
+    async def _persona_followup(
         self,
         session: ConversationSession,
         state: PersonaState,
         message: str,
     ) -> Optional[ConversationResult]:
-        """已有推荐后的继续追问：基于当前推荐结果回答，避免把追问当成新搜索。"""
+        """已有推荐后的继续追问：优先走对话模型按角色与规则回答，模型不可用时回退规则。"""
         recs = [
             rec for rec in (session.last_recommendations or []) if isinstance(rec, dict)
         ]
@@ -1248,7 +1379,13 @@ class PersonaFlow:
             persona = get_persona(state.active_persona_id)
         except KeyError:
             return None
-        answer = _followup_answer(persona, recs, message)
+        fallback = _followup_answer(persona, recs, message)
+        llm_answer = None
+        if fallback or (_QUESTION_RE.search(message) and len(message) <= 40):
+            llm_answer = await self._llm_persona_reply(
+                persona, recs, message, mode="followup"
+            )
+        answer = llm_answer or fallback
         if not answer:
             return None
         result = self._canned(session, message, answer, "persona_followup")
