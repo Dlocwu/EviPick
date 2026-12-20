@@ -1,6 +1,6 @@
 # EviPick 前端
 
-沿用 `design/evipick-preview.html` 的暖白与深绿视觉，使用 React + TypeScript + Vite 构建本机 Alpha 工作台。原页面案例保持独立，正式应用位于本目录。
+沿用 [`../docs/design/evipick-preview.html`](../docs/design/evipick-preview.html) 的暖白与深绿视觉，使用 React + TypeScript + Vite 构建本机 Alpha 工作台。原页面案例保持独立，正式应用位于本目录。
 
 ## 安装与启动
 

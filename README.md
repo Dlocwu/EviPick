@@ -38,12 +38,37 @@ npm run dev:demo
 - **线上适配**：Node.js 20 适配器（同源 API、eBay Browse API、DeepSeek 多轮回复、前端构建产物）
 - **演示数据**：Mock 商品源（8 品类 30 款商品）、B 站真实博主头像、本地商品主图
 
-## 更多文档
+## 目录与文档导航
+
+仓库按「代码 / 配置 / 文档 / 评测」组织，先看这张表就能知道每个文件夹对应什么内容：
+
+| 路径 | 是什么 | 给谁看 |
+| --- | --- | --- |
+| `evipick_agent/` | 后端：Agent 核心逻辑（需求解析、工具规划、证据校验、回答生成），Python | 开发 |
+| `frontend/` | 前端：网页工作台界面（React + Vite + TypeScript） | 开发 |
+| `migrations/` | 数据库建表脚本（MySQL） | 开发 |
+| `tests/` | 自动化测试 | 开发 |
+| `scripts/` | 评测、冒烟检查等辅助脚本 | 开发 |
+| `config/` | 运行时配置（如促销规则） | 开发 |
+| `evaluations/` | 固定评测用例数据 | 开发/评测 |
+| `docs/` | 所有文档：产品需求、技术设计、开发难点、业务流程、截图、原型 | 所有人 |
+| `Agent.md` | 后端的「行为契约」提示词，运行时会被加载 | 开发 |
+| `.env.example` | 环境变量模板（复制成 `.env` 后填写） | 部署/开发 |
+| `pyproject.toml` | Python 后端的打包与命令入口定义 | 开发 |
+| `package.json` | 顶层脚本（一键测试、构建） | 开发 |
+| `.github/workflows/` | 持续集成（CI）配置 | 开发 |
+| `README.md` | 本文件：项目入口与完整使用说明 | 所有人 |
+
+### 文档导航
 
 - [前端说明](frontend/README.md)
-- [产品需求文档](prd.md)
-- [技术文档](技术文档.md)
-- [项目开发难点](项目开发难点.md)
+- [产品需求文档](docs/prd.md)
+- [技术设计文档](docs/technical-design.md)
+- [业务流程说明](docs/business-flow.md)
+- [技术亮点](docs/tech-highlights.md)
+- [核心代码详解](docs/code-walkthrough.md)
+- [项目开发难点](docs/development-challenges.md)
+- [文档总目录](docs/README.md)
 
 ---
 
@@ -880,8 +905,12 @@ evipick_agent/
   smoke.py                 # 真实依赖冒烟检查
 migrations/mysql/          # MySQL 版本化迁移
 tests/                     # 后端自动化测试
-wiki/                      # 产品与核心代码文档
-Agent.md                   # Agent 角色、证据与安全边界
+frontend/                  # 前端 React 工作台
+scripts/                   # 评测与辅助脚本
+config/                    # 运行时配置
+evaluations/               # 固定评测用例
+docs/                      # 产品与技术文档（含截图和原型）
+Agent.md                   # Agent 行为契约（运行时加载）
 .env.example               # 完整配置模板
 ```
 
@@ -923,12 +952,12 @@ Agent.md                   # Agent 角色、证据与安全边界
 
 ## 延伸文档
 
-- [`prd.md`](prd.md)：产品需求与边界
+- [`docs/prd.md`](docs/prd.md)：产品需求与边界
 - [`Agent.md`](Agent.md)：Agent 角色、平台和校验规则
-- [`技术文档.md`](技术文档.md)：详细工程设计
+- [`docs/technical-design.md`](docs/technical-design.md)：详细工程设计
 - [后续工程完善](#后续工程完善)：下一阶段优先事项
-- [`wiki/核心代码详解.md`](wiki/核心代码详解.md)：按源码阅读核心链路
-- [`wiki/技术亮点.md`](wiki/技术亮点.md)：技术亮点总结
+- [`docs/code-walkthrough.md`](docs/code-walkthrough.md)：按源码阅读核心链路
+- [`docs/tech-highlights.md`](docs/tech-highlights.md)：技术亮点总结
 
 ## 后续工程完善
 

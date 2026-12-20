@@ -3,7 +3,7 @@
 本模块只包含纯函数，不进行 IO，也没有外部依赖，不会访问网络或浏览器。
 所有金额都以整数分（`*_cents`）处理，以避免浮点误差，并与项目其余代码保持一致。
 
-问题定义见《技术文档.md》第 3 节：给定必买商品、可选凑单商品、不可叠加的
+问题定义见《docs/technical-design.md》第 3 节：给定必买商品、可选凑单商品、不可叠加的
 满减档位（选择达到门槛的最高档）以及优惠券，寻找实付金额最低的组合。
 同时必须明确最低实付方案额外购买了哪些商品，避免调用方把“多花钱”误解成
 “省了钱”（参见 PRD 第 3.6 节反模式表）。
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 # 凑单商品池超过此数量时，从精确动态规划切换到贪心近似算法
-#（参见《技术文档.md》第 3.2 节）。动态规划复杂度为 O(n * W)，限制 n 可以让 W
+#（参见《docs/technical-design.md》第 3.2 节）。动态规划复杂度为 O(n * W)，限制 n 可以让 W
 # 在异常输入下仍保持有界。
 EXACT_ITEM_LIMIT = 20
 
@@ -217,7 +217,7 @@ def _min_fillers_reaching(
             return None
         best_total = min(candidates)
         return [fillers[i] for i in reachable[best_total]]
-    # 大规模凑单商品池使用贪心近似算法（《技术文档.md》第 3.2 节）：
+    # 大规模凑单商品池使用贪心近似算法（《docs/technical-design.md》第 3.2 节）：
     # 若单件商品即可达到门槛，选择其中最便宜的一件；否则按价格从高到低累加，
     # 直到达到门槛。
     for item in sorted(fillers, key=lambda item: item.price_cents):
