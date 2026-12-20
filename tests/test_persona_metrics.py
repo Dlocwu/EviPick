@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evipick_agent.persona_metrics import PersonaMetricsStore, get_default_metrics_store
+from evipick_agent.persona.metrics import PersonaMetricsStore, get_default_metrics_store
 
 
 class PersonaMetricsTests(unittest.TestCase):

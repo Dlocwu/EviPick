@@ -74,7 +74,7 @@ flowchart TD
 | --- | --- | --- |
 | LLM 主语义入口 + 规则降级 | 避免关键词路由承担开放域理解 | `LLMGoalEnricher`、`FallbackIntentRouter`、`PolicyRouter` |
 | 通用需求充分性判断 | 不为充电器、电脑等每个品类编写门控 | LLM 输出 `execute / clarify / not_applicable` |
-| 有边界的 Agent Loop | 既允许复核重规划，又防止无限循环 | 独立 `agent_loop.py`，多重预算与停止条件 |
+| 有边界的 Agent Loop | 既允许复核重规划，又防止无限循环 | 独立 `core/agent_loop.py`，多重预算与停止条件 |
 | 动态 DAG Planner | 支持依赖、引用和多步骤工具计划 | `LLMPlanner`、`PlanStep`、`Ref`、`validate_plan` |
 | 局部重规划与成功步骤复用 | 避免失败后重复访问外部平台 | `PlanExecutor.reusable_steps()` |
 | 通用商品源协议 | 将 Agent 从平台专用工具名中解耦 | `CommerceAdapter`、`commerce_*` 工具 |
@@ -124,9 +124,9 @@ flowchart TD
 
 主要代码：
 
-- `evipick_agent/router.py`
+- `evipick_agent/core/router.py`
 - `evipick_agent/llm/goal_enricher.py`
-- `evipick_agent/agent.py`
+- `evipick_agent/core/agent.py`
 
 ---
 
@@ -183,7 +183,7 @@ missing_dimension / clarification_question
 
 ## 7. 有边界的 while Agent Loop
 
-最新代码把循环逻辑从巨大的 Agent 编排方法中抽离到 `evipick_agent/agent_loop.py`，形成真正可读、可测试的有界 `while` 循环：
+最新代码把循环逻辑从巨大的 Agent 编排方法中抽离到 `evipick_agent/core/agent_loop.py`，形成真正可读、可测试的有界 `while` 循环：
 
 ```text
 Execute
@@ -298,8 +298,8 @@ EviPick 在重规划后比较新旧步骤：
 
 主要代码：
 
-- `evipick_agent/executor.py`
-- `evipick_agent/agent_loop.py`
+- `evipick_agent/core/executor.py`
+- `evipick_agent/core/agent_loop.py`
 
 ---
 
@@ -340,7 +340,7 @@ Adapter 负责把这些标准动作转换为具体来源调用：
 
 主要代码：
 
-- `evipick_agent/commerce.py`
+- `evipick_agent/core/commerce.py`
 - `evipick_agent/tools/ebay_browse.py`
 - `evipick_agent/tools/mock_commerce.py`
 - `evipick_agent/tools/zhihu.py`
@@ -530,7 +530,7 @@ Qdrant 已实现 Collection、写入、按用户过滤查询和删除接口，�
 主要代码：
 
 - `evipick_agent/llm/memory_extractor.py`
-- `evipick_agent/memory.py`
+- `evipick_agent/runtime/memory.py`
 - `evipick_agent/storage/mysql.py`
 - `evipick_agent/vector/qdrant.py`
 - `tests/test_agent_memory.py`
@@ -785,20 +785,20 @@ LLM Reporter 已基于 Evidence 生成草稿
 
 | 能力 | 代码位置 |
 | --- | --- |
-| Agent 总编排 | `evipick_agent/agent.py` |
-| 有界 Agent Loop | `evipick_agent/agent_loop.py` |
-| 会话状态与上下文 | `evipick_agent/conversation.py` |
-| Fallback / Policy Router | `evipick_agent/router.py` |
+| Agent 总编排 | `evipick_agent/core/agent.py` |
+| 有界 Agent Loop | `evipick_agent/core/agent_loop.py` |
+| 会话状态与上下文 | `evipick_agent/core/conversation.py` |
+| Fallback / Policy Router | `evipick_agent/core/router.py` |
 | LLM Goal 与需求充分性 | `evipick_agent/llm/goal_enricher.py` |
 | LLM 动态 Planner | `evipick_agent/llm/planner.py` |
-| 模板 Planner 与计划校验 | `evipick_agent/planner.py` |
-| DAG 执行与步骤复用 | `evipick_agent/executor.py` |
-| 统一商品协议 | `evipick_agent/commerce.py` |
-| EvidenceStore | `evipick_agent/evidence.py` |
-| 结果 Reviewer | `evipick_agent/llm/reviewer.py` |
+| 模板 Planner 与计划校验 | `evipick_agent/core/template_planner.py` |
+| DAG 执行与步骤复用 | `evipick_agent/core/executor.py` |
+| 统一商品协议 | `evipick_agent/core/commerce.py` |
+| EvidenceStore | `evipick_agent/core/evidence.py` |
+| 结果 Reviewer | `evipick_agent/llm/decision_reviewer.py` |
 | LLM 回答生成 | `evipick_agent/llm/answer_reporter.py` |
 | 最终 LLM 校验 | `evipick_agent/llm/response_verifier.py` |
-| 确定性校验 | `evipick_agent/verifier.py` |
+| 确定性校验 | `evipick_agent/core/deterministic_verifier.py` |
 | 长期偏好提取 | `evipick_agent/llm/memory_extractor.py` |
 | MySQL 持久化 | `evipick_agent/storage/mysql.py` |
 | Qdrant 向量接口 | `evipick_agent/vector/qdrant.py` |
@@ -806,9 +806,9 @@ LLM Reporter 已基于 Evidence 生成草稿
 | Mock 开发适配器 | `evipick_agent/tools/mock_commerce.py` |
 | 知乎公开问答 | `evipick_agent/tools/zhihu.py` |
 | 知乎证据分析 | `evipick_agent/llm/zhihu_analyzer.py` |
-| 价格历史与监控 | `evipick_agent/price_history.py`、`evipick_agent/price_monitor.py` |
-| HTTP 服务 | `evipick_agent/server.py` |
-| 日志与脱敏 | `evipick_agent/observability.py` |
+| 价格历史与监控 | `evipick_agent/price/history.py`、`evipick_agent/price/monitor.py` |
+| HTTP 服务 | `evipick_agent/entrypoints/server.py` |
+| 日志与脱敏 | `evipick_agent/runtime/logging_setup.py` |
 
 ---
 

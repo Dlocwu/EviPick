@@ -3,7 +3,7 @@ import json
 import unittest
 
 from evipick_agent.llm.persona_scorer import LLMPersonaScorer
-from evipick_agent.persona_ranking import recommend_for_persona
+from evipick_agent.persona.ranking import recommend_for_persona
 
 
 class FakeProvider:

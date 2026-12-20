@@ -9,11 +9,11 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from evipick_agent.agent import EviPickAgent
-from evipick_agent.conversation import ConversationManager
-from evipick_agent.memory import MemoryRecord
-from evipick_agent.price_history import PriceHistoryStore
-from evipick_agent.server import create_server
+from evipick_agent.core.agent import EviPickAgent
+from evipick_agent.core.conversation import ConversationManager
+from evipick_agent.runtime.memory import MemoryRecord
+from evipick_agent.price.history import PriceHistoryStore
+from evipick_agent.entrypoints.server import create_server
 from evipick_agent.tools import build_mock_registry
 
 

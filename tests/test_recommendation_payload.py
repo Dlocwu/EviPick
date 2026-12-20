@@ -1,7 +1,7 @@
 import unittest
 
-from evipick_agent.agent import _presented_recommendations
-from evipick_agent.evidence import EvidenceStore
+from evipick_agent.core.agent import _presented_recommendations
+from evipick_agent.core.evidence import EvidenceStore
 
 
 class RecommendationPayloadTests(unittest.TestCase):

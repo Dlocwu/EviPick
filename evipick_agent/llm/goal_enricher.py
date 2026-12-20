@@ -2,11 +2,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 import json
-from typing import Any, Dict, Optional
+from typing import (
+    Any,
+    Dict,
+    Optional,
+)
 
-from ..models import Goal, Intent
-from ..prompts import GOAL_ENRICHER_PROMPT
-from .models import LLMMessage
+from ..core.models import Goal, Intent
+from ..core.prompts import GOAL_ENRICHER_PROMPT
+from .schemas import LLMMessage
 from .providers import BaseLLMProvider
 
 

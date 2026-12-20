@@ -1,10 +1,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import (
+    Any,
+    Dict,
+    List,
+    Optional,
+)
 
-from ..prompts import CONVERSATION_RESPONDER_PROMPT
-from .models import LLMMessage
+from ..core.prompts import CONVERSATION_RESPONDER_PROMPT
+from .schemas import LLMMessage
 from .providers import BaseLLMProvider
 
 

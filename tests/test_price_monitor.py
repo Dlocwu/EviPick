@@ -3,8 +3,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from evipick_agent.agent import EviPickAgent
-from evipick_agent.price_monitor import PriceMonitorStore, check_active_monitors
+from evipick_agent.core.agent import EviPickAgent
+from evipick_agent.price.monitor import PriceMonitorStore, check_active_monitors
 from evipick_agent.tools import build_mock_registry
 
 

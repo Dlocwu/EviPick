@@ -1,11 +1,15 @@
 import unittest
 
-from evipick_agent.agent import _candidate_consistency_issues
-from evipick_agent.evidence import EvidenceStore
+from evipick_agent.core.agent import _candidate_consistency_issues
+from evipick_agent.core.evidence import EvidenceStore
 from evipick_agent.llm.response_verifier import LLMResponseVerifier
-from evipick_agent.models import Answer, Goal, Intent
-from evipick_agent.persona_ranking import build_candidate_pool
-from evipick_agent.verifier import Verifier
+from evipick_agent.core.models import (
+    Answer,
+    Goal,
+    Intent,
+)
+from evipick_agent.persona.ranking import build_candidate_pool
+from evipick_agent.core.deterministic_verifier import Verifier
 
 
 def _evidence():

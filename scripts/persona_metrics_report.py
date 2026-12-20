@@ -11,8 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from evipick_agent.env import load_dotenv
-from evipick_agent.persona_metrics import DEFAULT_METRICS_DB, PersonaMetricsStore
+from evipick_agent.runtime.dotenv_loader import load_dotenv
+from evipick_agent.persona.metrics import DEFAULT_METRICS_DB, PersonaMetricsStore
 
 
 def build_report(db_path):

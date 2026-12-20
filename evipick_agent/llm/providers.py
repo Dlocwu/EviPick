@@ -3,10 +3,20 @@ from __future__ import annotations
 import asyncio
 import json
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Optional
+from typing import (
+    Any,
+    Dict,
+    Optional,
+)
 
-from .http import Transport, post_json
-from .models import JsonSchema, LLMMessage, LLMProviderError, LLMResponse, Messages
+from .transport import Transport, post_json
+from .schemas import (
+    JsonSchema,
+    LLMMessage,
+    LLMProviderError,
+    LLMResponse,
+    Messages,
+)
 
 
 def _responses_content(message: LLMMessage) -> Any:

@@ -4,11 +4,8 @@ import uuid
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
-from evipick_agent.agent import EviPickAgent
-from evipick_agent.conversation import (
-    ConversationManager,
-    SessionAccessDeniedError,
-)
+from evipick_agent.core.agent import EviPickAgent
+from evipick_agent.core.conversation import ConversationManager, SessionAccessDeniedError
 from evipick_agent.tools import build_mock_registry
 
 

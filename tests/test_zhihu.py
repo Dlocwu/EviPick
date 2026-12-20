@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
-from evipick_agent.agent_loop import _user_action_error_codes
+from evipick_agent.core.agent_loop import _user_action_error_codes
 from evipick_agent.tools import zhihu as zhihu_module
 from evipick_agent.tools.zhihu import (
     ZhihuError,

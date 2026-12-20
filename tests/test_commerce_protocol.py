@@ -2,15 +2,15 @@ from __future__ import annotations
 
 import unittest
 
-from evipick_agent.commerce import (
+from evipick_agent.core.commerce import (
     COMMERCE_OFFER_DETAILS,
     COMMERCE_PRICE_HISTORY,
     COMMERCE_SEARCH,
     COMMERCE_SEARCH_MODELS,
 )
-from evipick_agent.models import Goal, Intent
-from evipick_agent.planner import TemplatePlanner
-from evipick_agent.router import ROUTES
+from evipick_agent.core.models import Goal, Intent
+from evipick_agent.core.template_planner import TemplatePlanner
+from evipick_agent.core.router import ROUTES
 from evipick_agent.tools.ebay_browse import EbayBrowseTools, EbayCommerceAdapter
 from evipick_agent.tools.mock_commerce import MockCommerceAdapter, build_mock_registry
 

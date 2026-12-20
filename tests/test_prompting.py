@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evipick_agent.prompting import agent_system_prompt, load_agent_instructions
+from evipick_agent.core.agent_contract import agent_system_prompt, load_agent_instructions
 
 
 class PromptingTests(unittest.TestCase):

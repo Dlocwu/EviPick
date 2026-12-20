@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import (
+    Any,
+    Dict,
+    List,
+    Optional,
+)
 
-from ..evidence import EvidenceStore
-from ..models import Answer, Goal
-from ..prompts import RESPONSE_VERIFIER_PROMPT
-from .models import LLMMessage
+from ..core.evidence import EvidenceStore
+from ..core.models import Answer, Goal
+from ..core.prompts import RESPONSE_VERIFIER_PROMPT
+from .schemas import LLMMessage
 from .providers import BaseLLMProvider
 
 

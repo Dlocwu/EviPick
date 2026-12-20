@@ -1,10 +1,17 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    List,
+    Optional,
+    Sequence,
+)
 from urllib.request import Request, urlopen
 
-from ..memory import MemoryRecord
+from ..runtime.memory import MemoryRecord
 
 
 Transport = Callable[[str, str, Dict[str, str], Optional[Dict[str, Any]], float], Dict[str, Any]]

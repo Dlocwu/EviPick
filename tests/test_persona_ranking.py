@@ -1,6 +1,6 @@
 import unittest
 
-from evipick_agent.persona_ranking import (
+from evipick_agent.persona.ranking import (
     DIMENSIONS,
     PERSONAS,
     build_candidate_pool,

@@ -1,7 +1,7 @@
 import unittest
 
-from evipick_agent.models import Intent
-from evipick_agent.router import (
+from evipick_agent.core.models import Intent
+from evipick_agent.core.router import (
     IntentRouter,
     PolicyRouter,
     extract_budget,

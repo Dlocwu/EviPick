@@ -4,7 +4,7 @@ import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
 
-from evipick_agent.price_history import PriceHistoryStore
+from evipick_agent.price.history import PriceHistoryStore
 
 
 class PriceHistoryStoreTests(unittest.TestCase):

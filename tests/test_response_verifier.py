@@ -1,10 +1,14 @@
 import unittest
 
-from evipick_agent.agent import EviPickAgent
-from evipick_agent.evidence import EvidenceStore
+from evipick_agent.core.agent import EviPickAgent
+from evipick_agent.core.evidence import EvidenceStore
 from evipick_agent.llm.response_verifier import LLMResponseVerifier
-from evipick_agent.models import Answer, Goal, Intent
-from evipick_agent.verifier import Verifier
+from evipick_agent.core.models import (
+    Answer,
+    Goal,
+    Intent,
+)
+from evipick_agent.core.deterministic_verifier import Verifier
 from evipick_agent.tools import build_mock_registry
 
 

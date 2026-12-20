@@ -22,14 +22,25 @@
 | 商品详情 | 继续追问 |
 | ![商品详情](docs/screenshots/detail_dialog.jpg) | ![继续追问](docs/screenshots/followup_reply.jpg) |
 
-## 快速开始
+## 快速开始（离线演示）
 
-```bash
-npm install --prefix frontend
-npm run dev:demo
-```
+前置要求：Node.js 20+、Python 3.9+。
 
-打开 [EviPick 工作台](http://127.0.0.1:5173/)。本地演示使用独立 Python Mock 后端，不访问真实平台；在线体验版接入 eBay Browse API 实时检索与大模型多轮回复，商品不足时由本地商品库补足。连接已有 eBay/LLM 服务、构建和接口边界见 [前端说明](frontend/README.md)。
+1. 安装前端依赖：
+
+   ```bash
+   npm install --prefix frontend
+   ```
+
+2. 启动本地演示（Mock 后端 + 前端）：
+
+   ```bash
+   npm run dev:demo
+   ```
+
+3. 打开 [EviPick 工作台](http://127.0.0.1:5173/)。
+
+本地演示使用独立 Python Mock 后端，不访问真实平台；在线体验版接入 eBay Browse API 实时检索与大模型多轮回复，商品不足时由本地商品库补足。连接已有 eBay/LLM 服务、构建和接口边界见 [前端说明](frontend/README.md)。
 
 ## 技术栈
 
@@ -44,12 +55,11 @@ npm run dev:demo
 
 | 路径 | 是什么 | 给谁看 |
 | --- | --- | --- |
-| `evipick_agent/` | 后端：Agent 核心逻辑（需求解析、工具规划、证据校验、回答生成），Python | 开发 |
+| `evipick_agent/` | 后端：`core/` 编排与证据、`llm/` 模型角色、`persona/` 博主推荐、`price/` 价格、`runtime/` 运行时、`entrypoints/` 入口、`tools/` 数据源 | 开发 |
 | `frontend/` | 前端：网页工作台界面（React + Vite + TypeScript） | 开发 |
 | `migrations/` | 数据库建表脚本（MySQL） | 开发 |
 | `tests/` | 自动化测试 | 开发 |
 | `scripts/` | 评测、冒烟检查等辅助脚本 | 开发 |
-| `config/` | 运行时配置（如促销规则） | 开发 |
 | `evaluations/` | 固定评测用例数据 | 开发/评测 |
 | `docs/` | 所有文档：产品需求、技术设计、开发难点、业务流程、截图、原型 | 所有人 |
 | `Agent.md` | 后端的「行为契约」提示词，运行时会被加载 | 开发 |

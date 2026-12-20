@@ -3,14 +3,18 @@ import unittest
 from datetime import date
 from unittest.mock import patch
 
-from evipick_agent.agent import EviPickAgent, _apply_conversation_constraints
-from evipick_agent.conversation import (
+from evipick_agent.core.agent import EviPickAgent, _apply_conversation_constraints
+from evipick_agent.core.conversation import (
     ConversationManager,
     ConversationTurn,
     SessionNotFoundError,
     _resolve_recommendation_reference,
 )
-from evipick_agent.models import AgentResponse, Goal, Intent
+from evipick_agent.core.models import (
+    AgentResponse,
+    Goal,
+    Intent,
+)
 from evipick_agent.tools import build_mock_registry
 
 

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from evipick_agent.llm.persona_scorer import LLMPersonaScorer
-from evipick_agent.product_cache import ProductCache, get_default_product_cache
+from evipick_agent.core.product_cache import ProductCache, get_default_product_cache
 from evipick_agent.tools.ebay_browse import EbayBrowseConfig, EbayCommerceAdapter
 
 

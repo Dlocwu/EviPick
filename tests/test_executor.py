@@ -1,9 +1,13 @@
 import unittest
 
-from evipick_agent.evidence import EvidenceStore
-from evipick_agent.executor import PlanExecutor
-from evipick_agent.models import Plan, PlanStep, Ref
-from evipick_agent.registry import ToolRegistry, ToolSpec
+from evipick_agent.core.evidence import EvidenceStore
+from evipick_agent.core.executor import PlanExecutor
+from evipick_agent.core.models import (
+    Plan,
+    PlanStep,
+    Ref,
+)
+from evipick_agent.core.registry import ToolRegistry, ToolSpec
 
 
 class LocalReplanExecutorTests(unittest.IsolatedAsyncioTestCase):

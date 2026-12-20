@@ -2,14 +2,18 @@ import unittest
 import json
 from datetime import date
 
-from evipick_agent.agent import EviPickAgent
-from evipick_agent.evidence import EvidenceStore
-from evipick_agent.models import Answer, Intent, TimingScore
+from evipick_agent.core.agent import EviPickAgent
+from evipick_agent.core.evidence import EvidenceStore
+from evipick_agent.core.models import (
+    Answer,
+    Intent,
+    TimingScore,
+)
 from evipick_agent.llm import OpenAIProvider
-from evipick_agent.llm.models import LLMProviderError
-from evipick_agent.registry import ToolRegistry, ToolSpec
+from evipick_agent.llm.schemas import LLMProviderError
+from evipick_agent.core.registry import ToolRegistry, ToolSpec
 from evipick_agent.tools import build_mock_registry
-from evipick_agent.verifier import Verifier
+from evipick_agent.core.deterministic_verifier import Verifier
 
 
 class AgentTests(unittest.IsolatedAsyncioTestCase):

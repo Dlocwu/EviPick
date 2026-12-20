@@ -4,10 +4,20 @@ import json
 import os
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
-from urllib.parse import parse_qs, unquote, urlparse
+from typing import (
+    Any,
+    Dict,
+    List,
+    Optional,
+    Sequence,
+)
+from urllib.parse import (
+    parse_qs,
+    unquote,
+    urlparse,
+)
 
-from ..memory import MemoryRecord
+from ..runtime.memory import MemoryRecord
 
 
 def mysql_config_from_url(url: str) -> Dict[str, Any]:

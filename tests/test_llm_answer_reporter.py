@@ -1,8 +1,12 @@
 import unittest
 
-from evipick_agent.evidence import EvidenceStore
+from evipick_agent.core.evidence import EvidenceStore
 from evipick_agent.llm.answer_reporter import AnswerContext, LLMAnswerReporter
-from evipick_agent.models import Goal, Intent, TimingScore
+from evipick_agent.core.models import (
+    Goal,
+    Intent,
+    TimingScore,
+)
 
 
 class FakeAnswerProvider:
@@ -114,7 +118,7 @@ class AnswerReporterTests(unittest.IsolatedAsyncioTestCase):
                     "timing_conclusion": None,
                 }
 
-        from evipick_agent.models import Answer, Issue
+        from evipick_agent.core.models import Answer, Issue
 
         provider = RewriteProvider()
         rewritten = await LLMAnswerReporter(provider).rewrite(

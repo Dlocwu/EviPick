@@ -7,11 +7,15 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import parse_qs, urlparse
 
-from evipick_agent.agent import EviPickAgent
-from evipick_agent.conversation import ConversationManager
-from evipick_agent.evidence import EvidenceStore
+from evipick_agent.core.agent import EviPickAgent
+from evipick_agent.core.conversation import ConversationManager
+from evipick_agent.core.evidence import EvidenceStore
 from evipick_agent.llm.goal_enricher import LLMGoalEnricher
-from evipick_agent.models import Answer, Goal, Intent
+from evipick_agent.core.models import (
+    Answer,
+    Goal,
+    Intent,
+)
 from evipick_agent.tools.ebay_browse import (
     EBAY_SCOPE,
     EbayBrowseClient,
@@ -19,7 +23,7 @@ from evipick_agent.tools.ebay_browse import (
     EbayBrowseTools,
     build_ebay_registry,
 )
-from evipick_agent.verifier import Verifier
+from evipick_agent.core.deterministic_verifier import Verifier
 
 
 class FixtureTransport:

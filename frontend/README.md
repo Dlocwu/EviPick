@@ -27,7 +27,7 @@ npm run dev:demo
 在另一终端按根目录 README 配置并启动已有 Python 服务：
 
 ```bash
-python3 -m evipick_agent.server --source ebay
+python3 -m evipick_agent.entrypoints.server --source ebay
 ```
 
 前端默认通过 `/api` 代理到 `http://127.0.0.1:8000`：

@@ -3,11 +3,15 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, List
+from typing import (
+    Any,
+    Dict,
+    List,
+)
 
-from ..models import Goal
-from ..prompts import ZHIHU_ANALYZER_PROMPT
-from .models import LLMMessage
+from ..core.models import Goal
+from ..core.prompts import ZHIHU_ANALYZER_PROMPT
+from .schemas import LLMMessage
 from .providers import BaseLLMProvider
 
 

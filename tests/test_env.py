@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evipick_agent.env import load_dotenv
+from evipick_agent.runtime.dotenv_loader import load_dotenv
 
 
 class DotenvTests(unittest.TestCase):

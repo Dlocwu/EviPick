@@ -7,7 +7,12 @@ from .ebay_browse import (
     EbayCommerceAdapter,
     build_ebay_registry,
 )
-from .zhihu import ZhihuError, ZhihuTools, extract_models, register_zhihu_tools
+from .zhihu import (
+    ZhihuError,
+    ZhihuTools,
+    extract_models,
+    register_zhihu_tools,
+)
 
 __all__ = [
     "MockCommerceAdapter",

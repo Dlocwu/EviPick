@@ -11,15 +11,20 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from evipick_agent.agent import EviPickAgent
-from evipick_agent.conversation import ConversationManager
-from evipick_agent.evidence import EvidenceStore
-from evipick_agent.models import AgentResponse, Answer, Goal, Intent
-from evipick_agent.persona_flow import PersonaFlow
-from evipick_agent.persona_metrics import PersonaMetricsStore
-from evipick_agent.relevance import filter_search_result
+from evipick_agent.core.agent import EviPickAgent
+from evipick_agent.core.conversation import ConversationManager
+from evipick_agent.core.evidence import EvidenceStore
+from evipick_agent.core.models import (
+    AgentResponse,
+    Answer,
+    Goal,
+    Intent,
+)
+from evipick_agent.persona.flow import PersonaFlow
+from evipick_agent.persona.metrics import PersonaMetricsStore
+from evipick_agent.core.relevance import filter_search_result
 from evipick_agent.tools import build_mock_registry
-from evipick_agent.verifier import Verifier
+from evipick_agent.core.deterministic_verifier import Verifier
 
 _PERSONA_STUB_RECOMMENDATIONS = [
     {

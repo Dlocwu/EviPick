@@ -1,11 +1,15 @@
 import json
 import unittest
 
-from evipick_agent.agent import EviPickAgent
+from evipick_agent.core.agent import EviPickAgent
 from evipick_agent.llm.planner import LLMPlanner
-from evipick_agent.memory import MemoryRecord
-from evipick_agent.models import AgentResponse, Goal, Intent
-from evipick_agent.registry import ToolRegistry
+from evipick_agent.runtime.memory import MemoryRecord
+from evipick_agent.core.models import (
+    AgentResponse,
+    Goal,
+    Intent,
+)
+from evipick_agent.core.registry import ToolRegistry
 from evipick_agent.tools import build_mock_registry
 
 

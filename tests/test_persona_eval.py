@@ -41,7 +41,7 @@ class PersonaEvaluationTests(unittest.TestCase):
     def test_metrics_report_reads_existing_db(self):
         import tempfile
 
-        from evipick_agent.persona_metrics import PersonaMetricsStore
+        from evipick_agent.persona.metrics import PersonaMetricsStore
 
         report_script = _load_script(
             "evipick_persona_metrics_report_existing", "scripts/persona_metrics_report.py"

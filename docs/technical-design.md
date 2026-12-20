@@ -83,20 +83,20 @@
 
 | 组件 | 文件 | 职责 | 状态 |
 | --- | --- | --- | --- |
-| Agent 编排 | `evipick_agent/agent.py`、`evipick_agent/agent_loop.py` | 整体请求生命周期、权限门控、有界 Agent Loop | 当前 |
-| 会话管理 | `evipick_agent/conversation.py` | 多轮状态、上下文、指代、会话锁 | 当前 |
-| Router | `evipick_agent/router.py` | 规则型初始路由与安全意图识别 | 当前 |
+| Agent 编排 | `evipick_agent/core/agent.py`、`evipick_agent/core/agent_loop.py` | 整体请求生命周期、权限门控、有界 Agent Loop | 当前 |
+| 会话管理 | `evipick_agent/core/conversation.py` | 多轮状态、上下文、指代、会话锁 | 当前 |
+| Router | `evipick_agent/core/router.py` | 规则型初始路由与安全意图识别 | 当前 |
 | LLM Goal | `llm/goal_enricher.py` | 语义意图与目标补全 | 当前 |
-| Planner | `llm/planner.py`、`planner.py` | 动态计划、模板兜底和计划校验 | 当前 |
-| Executor | `executor.py` | DAG 执行、引用解析、重试、结果复用 | 当前 |
-| Reviewer | `llm/reviewer.py` | 证据充分性判断与局部重规划建议 | 当前 |
-| Evidence | `evidence.py` | 工具结果与可引用事实索引 | 当前 |
-| Reporter | `llm/answer_reporter.py`、`reporter.py` | LLM 主回复与确定性安全兜底 | 当前 |
-| Verifier | `verifier.py` | 价格、链接、时机和高风险表述校验 | 当前 |
-| Tool Registry | `registry.py` | 工具声明、参数约束、风险等级 | 当前 |
+| Planner | `llm/planner.py`、`core/template_planner.py` | 动态计划、模板兜底和计划校验 | 当前 |
+| Executor | `core/executor.py` | DAG 执行、引用解析、重试、结果复用 | 当前 |
+| Reviewer | `llm/decision_reviewer.py` | 证据充分性判断与局部重规划建议 | 当前 |
+| Evidence | `core/evidence.py` | 工具结果与可引用事实索引 | 当前 |
+| Reporter | `llm/answer_reporter.py`、`core/fallback_reporter.py` | LLM 主回复与确定性安全兜底 | 当前 |
+| Verifier | `core/deterministic_verifier.py` | 价格、链接、时机和高风险表述校验 | 当前 |
+| Tool Registry | `core/registry.py` | 工具声明、参数约束、风险等级 | 当前 |
 | MySQL 仓储 | `storage/mysql.py` | 身份、会话、长期记忆权威存储 | 基础可用 |
 | Qdrant | `vector/qdrant.py` | 长期记忆向量召回索引 | 部分实现 |
-| 价格历史/观察 | `price_history.py`、`price_monitor.py` | SQLite 快照、趋势、观察任务 | 当前 |
+| 价格历史/观察 | `price/history.py`、`price/monitor.py` | SQLite 快照、趋势、观察任务 | 当前 |
 
 ---
 
@@ -106,12 +106,12 @@
 
 | 命令 | 模块 | 用途 |
 | --- | --- | --- |
-| `python3 -m evipick_agent.chat` | `chat.py` | 默认启用 LLM 的交互式多轮 CLI |
-| `python3 -m evipick_agent.server` | `server.py` | HTTP 服务 |
-| `python3 -m evipick_agent.storage_init` | `storage_init.py` | 初始化 MySQL/Qdrant 基础设施 |
-| `python3 -m evipick_agent.monitor` | `monitor.py` | 检查价格观察任务 |
-| `python3 -m evipick_agent.history` | `history.py` | 查看或导入价格历史 |
-| `python3 -m evipick_agent.smoke` | `smoke.py` | eBay 与知乎真实依赖冒烟检查 |
+| `python3 -m evipick_agent.entrypoints.chat` | `entrypoints/chat.py` | 默认启用 LLM 的交互式多轮 CLI |
+| `python3 -m evipick_agent.entrypoints.server` | `entrypoints/server.py` | HTTP 服务 |
+| `python3 -m evipick_agent.entrypoints.storage_init` | `entrypoints/storage_init.py` | 初始化 MySQL/Qdrant 基础设施 |
+| `python3 -m evipick_agent.entrypoints.monitor_cli` | `entrypoints/monitor_cli.py` | 检查价格观察任务 |
+| `python3 -m evipick_agent.entrypoints.history_cli` | `entrypoints/history_cli.py` | 查看或导入价格历史 |
+| `python3 -m evipick_agent.entrypoints.smoke` | `entrypoints/smoke.py` | eBay 与知乎真实依赖冒烟检查 |
 
 `pyproject.toml` 同时注册 `evipick`、`evipick-chat`、`evipick-server`、`evipick-monitor`、`evipick-history`、`evipick-storage-init`、`evipick-smoke`、`evipick-promo-demo`。
 
@@ -398,7 +398,7 @@ max_items
 | `zhihu_product_review` | 整理指定商品的知乎口碑引用集合 | READ |
 | `price_monitor_create` | 创建 SQLite 观察任务 | WRITE |
 
-`promo_solver.py` 已从 Agent Tool Registry 移除，只通过 `python3 -m evipick_agent.promo_demo` 作为独立算法演示；`budget_allocate` 当前不会生成执行计划。
+`core/promo_solver.py` 已从 Agent Tool Registry 移除，只通过 `python3 -m evipick_agent.entrypoints.promo_demo` 作为独立算法演示；`budget_allocate` 当前不会生成执行计划。
 
 ---
 
@@ -811,7 +811,7 @@ agent.loop.stop
 
 真实外部服务测试应与普通 CI 分离，通过显式凭据和低频 Nightly/手工验证执行，避免封号和不稳定构建。
 
-仓库提供 `python3 -m evipick_agent.smoke`，默认检查 eBay 与知乎：eBay 通过 Browse API 搜索 3 条商品并报告来源、币种和条数；知乎检查 `EVIPICK_ZHIHU_COOKIE` 登录状态，未配置时返回 `action_required`。2026-09-20 实测 eBay 成功返回 3 条 USD 商品（约 4.6 秒）；知乎未配置 Cookie 时报告未登录。该结果应解释为“商品主路径可用、口碑源运行依赖未就绪”，而不是把单个外部源失败误判为整个 Agent 不可用。
+仓库提供 `python3 -m evipick_agent.entrypoints.smoke`，默认检查 eBay 与知乎：eBay 通过 Browse API 搜索 3 条商品并报告来源、币种和条数；知乎检查 `EVIPICK_ZHIHU_COOKIE` 登录状态，未配置时返回 `action_required`。2026-09-20 实测 eBay 成功返回 3 条 USD 商品（约 4.6 秒）；知乎未配置 Cookie 时报告未登录。该结果应解释为“商品主路径可用、口碑源运行依赖未就绪”，而不是把单个外部源失败误判为整个 Agent 不可用。
 
 ---
 
@@ -833,7 +833,7 @@ agent.loop.stop
 
 ### P1：质量与维护性
 
-1. `agent_loop.py` 已抽离 LoopController；`agent.py` 仍需继续拆分 PermissionGate、ResponsePipeline 和运行时装配；
+1. `core/agent_loop.py` 已抽离 LoopController；`core/agent.py` 仍需继续拆分 PermissionGate、ResponsePipeline 和运行时装配；
 2. 会话状态使用多个 Boolean + phase，容易产生非法组合，应改为显式状态对象；
 3. 商品实体/型号/配置标准化仍较弱；
 4. 知乎确定性型号正则偏电脑与消费电子品类；
@@ -844,7 +844,7 @@ agent.loop.stop
 
 ### P2：清理项
 
-1. `promo_solver.py` 已从 Agent Tool Registry 移除，后续可根据是否保留独立 Demo 决定是否移入实验目录；
+1. `core/promo_solver.py` 已从 Agent Tool Registry 移除，后续可根据是否保留独立 Demo 决定是否移入实验目录；
 2. `EbayCommerceAdapter.price_info`、`EbayBrowseTools` 等旧别名仍保留兼容，应明确弃用面或删除；
 3. 历史 data source 名称兼容分支较多，应迁移到统一枚举；
 4. README、Implementation Status 和技术文档需要在发布时自动校验一致性。

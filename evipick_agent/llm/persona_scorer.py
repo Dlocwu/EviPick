@@ -7,10 +7,16 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, Mapping, Optional, Sequence
+from typing import (
+    Any,
+    Dict,
+    Mapping,
+    Optional,
+    Sequence,
+)
 
-from ..prompts import PERSONA_SCORER_PROMPT
-from .models import LLMMessage
+from ..core.prompts import PERSONA_SCORER_PROMPT
+from .schemas import LLMMessage
 from .providers import BaseLLMProvider
 
 SCORING_DIMENSIONS = ("experience_reputation", "imaging", "design")

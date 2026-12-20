@@ -1,9 +1,9 @@
 import unittest
 from datetime import date
 
-from evipick_agent.agent import EviPickAgent
-from evipick_agent.chat import run_repl
-from evipick_agent.conversation import ConversationManager
+from evipick_agent.core.agent import EviPickAgent
+from evipick_agent.entrypoints.chat import run_repl
+from evipick_agent.core.conversation import ConversationManager
 from evipick_agent.tools import build_mock_registry
 from evipick_agent.tools import register_zhihu_tools
 from evipick_agent.tools.zhihu import ZhihuError

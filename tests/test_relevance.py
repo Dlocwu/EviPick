@@ -2,13 +2,19 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evipick_agent.agent import EviPickAgent, _presented_recommendations
-from evipick_agent.conversation import ConversationManager
-from evipick_agent.evidence import EvidenceStore
-from evipick_agent.executor import PlanExecutor
-from evipick_agent.models import Goal, Intent, Plan, PlanStep, Ref
-from evipick_agent.registry import ToolRegistry, ToolSpec
-from evipick_agent.relevance import filter_search_result
+from evipick_agent.core.agent import EviPickAgent, _presented_recommendations
+from evipick_agent.core.conversation import ConversationManager
+from evipick_agent.core.evidence import EvidenceStore
+from evipick_agent.core.executor import PlanExecutor
+from evipick_agent.core.models import (
+    Goal,
+    Intent,
+    Plan,
+    PlanStep,
+    Ref,
+)
+from evipick_agent.core.registry import ToolRegistry, ToolSpec
+from evipick_agent.core.relevance import filter_search_result
 from evipick_agent.tools.mock_commerce import MockCommerceAdapter, build_mock_registry
 
 

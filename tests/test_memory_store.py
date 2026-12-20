@@ -1,6 +1,6 @@
 import unittest
 
-from evipick_agent.memory import LongTermMemoryStore, MemoryRecord
+from evipick_agent.runtime.memory import LongTermMemoryStore, MemoryRecord
 from evipick_agent.vector.qdrant import QdrantVectorStore
 
 

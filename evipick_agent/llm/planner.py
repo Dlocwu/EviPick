@@ -2,24 +2,37 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence
+from typing import (
+    Any,
+    Dict,
+    List,
+    Optional,
+    Sequence,
+)
 
-from ..commerce import (
+from ..core.commerce import (
     COMMERCE_OFFER_DETAILS,
     COMMERCE_SEARCH,
     COMMERCE_SEARCH_MODELS,
     canonical_commerce_tool_name,
 )
-from ..models import Goal, Intent, Plan, PlanStep, Ref, Violation
-from ..planner import TemplatePlanner, validate_plan
-from ..prompts import (
+from ..core.models import (
+    Goal,
+    Intent,
+    Plan,
+    PlanStep,
+    Ref,
+    Violation,
+)
+from ..core.template_planner import TemplatePlanner, validate_plan
+from ..core.prompts import (
     PLANNER_PROMPT,
     PLANNER_STAGE_COMMERCE_CONFIRMED,
     PLANNER_STAGE_DEFAULT,
     PLANNER_STAGE_PUBLIC_FEEDBACK,
 )
-from ..registry import ToolRegistry
-from .models import LLMMessage, LLMProviderError
+from ..core.registry import ToolRegistry
+from .schemas import LLMMessage, LLMProviderError
 from .providers import BaseLLMProvider
 
 

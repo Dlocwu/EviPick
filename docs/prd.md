@@ -669,7 +669,7 @@ awaiting_commerce_access_consent
 
 - 新商品源必须通过统一适配器接入；
 - 领域层不得依赖 eBay 或知乎原始字段；
-- 新增平台不应继续扩张 `router.py` 的关键词分支；
+- 新增平台不应继续扩张 `core/router.py` 的关键词分支；
 - Prompt、Policy、Adapter 和 Verifier 分层测试；
 - Fixture 明确标注为演示或测试数据，不与实时数据混用。
 

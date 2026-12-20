@@ -1,9 +1,15 @@
 import json
 import unittest
 
-from evipick_agent.models import Goal, Intent, Plan, PlanStep, Ref
+from evipick_agent.core.models import (
+    Goal,
+    Intent,
+    Plan,
+    PlanStep,
+    Ref,
+)
 from evipick_agent.llm.planner import LLMPlanner
-from evipick_agent.planner import TemplatePlanner, validate_plan
+from evipick_agent.core.template_planner import TemplatePlanner, validate_plan
 from evipick_agent.tools import build_mock_registry
 
 

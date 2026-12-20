@@ -1,8 +1,12 @@
 import unittest
 
-from evipick_agent.evidence import EvidenceStore
-from evipick_agent.llm.reviewer import LLMDecisionReviewer
-from evipick_agent.models import Goal, Intent, Plan
+from evipick_agent.core.evidence import EvidenceStore
+from evipick_agent.llm.decision_reviewer import LLMDecisionReviewer
+from evipick_agent.core.models import (
+    Goal,
+    Intent,
+    Plan,
+)
 
 
 class FakeReviewProvider:

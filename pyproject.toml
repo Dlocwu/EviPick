@@ -11,14 +11,14 @@ requires-python = ">=3.9"
 dependencies = ["PyMySQL>=1.1,<2"]
 
 [project.scripts]
-evipick = "evipick_agent.cli:main"
-evipick-chat = "evipick_agent.chat:main"
-evipick-server = "evipick_agent.server:main"
-evipick-monitor = "evipick_agent.monitor:main"
-evipick-history = "evipick_agent.history:main"
-evipick-storage-init = "evipick_agent.storage_init:main"
-evipick-smoke = "evipick_agent.smoke:main"
-evipick-promo-demo = "evipick_agent.promo_demo:main"
+evipick = "evipick_agent.entrypoints.cli:main"
+evipick-chat = "evipick_agent.entrypoints.chat:main"
+evipick-server = "evipick_agent.entrypoints.server:main"
+evipick-monitor = "evipick_agent.entrypoints.monitor_cli:main"
+evipick-history = "evipick_agent.entrypoints.history_cli:main"
+evipick-storage-init = "evipick_agent.entrypoints.storage_init:main"
+evipick-smoke = "evipick_agent.entrypoints.smoke:main"
+evipick-promo-demo = "evipick_agent.entrypoints.promo_demo:main"
 
 [tool.setuptools.packages.find]
 include = ["evipick_agent*"]

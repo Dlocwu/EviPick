@@ -4,7 +4,7 @@ import uuid
 import json
 from pathlib import Path
 
-from evipick_agent.identity import bind_cli_identity, resolve_cli_identity
+from evipick_agent.runtime.identity import bind_cli_identity, resolve_cli_identity
 
 
 class CLIIdentityTests(unittest.TestCase):

@@ -9,15 +9,28 @@ import uuid
 from datetime import date
 from pathlib import Path
 
-from evipick_agent.agent import EviPickAgent
-from evipick_agent.conversation import ConversationManager, SessionNotFoundError, SessionAccessDeniedError
-from evipick_agent.evidence import EvidenceStore
-from evipick_agent.jobs import ChatJobs, JobConflictError, JobCapacityError
-from evipick_agent.models import Answer, Goal, Intent, AgentResponse
-from evipick_agent.price_history import PriceHistoryStore
-from evipick_agent.price_monitor import PriceMonitorStore, check_active_monitors
+from evipick_agent.core.agent import EviPickAgent
+from evipick_agent.core.conversation import (
+    ConversationManager,
+    SessionNotFoundError,
+    SessionAccessDeniedError,
+)
+from evipick_agent.core.evidence import EvidenceStore
+from evipick_agent.runtime.chat_jobs import (
+    ChatJobs,
+    JobConflictError,
+    JobCapacityError,
+)
+from evipick_agent.core.models import (
+    Answer,
+    Goal,
+    Intent,
+    AgentResponse,
+)
+from evipick_agent.price.history import PriceHistoryStore
+from evipick_agent.price.monitor import PriceMonitorStore, check_active_monitors
 from evipick_agent.tools import build_mock_registry
-from evipick_agent.verifier import Verifier
+from evipick_agent.core.deterministic_verifier import Verifier
 
 
 class MemorySessions:
@@ -134,7 +147,11 @@ class PriceContextRegressionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(restarted.notifications('alice'),[])
 
     async def test_ebay_monitor_fetches_exact_listing_instead_of_keyword_search(self):
-        from evipick_agent.tools.ebay_browse import EbayBrowseConfig, EbayBrowseClient, EbayBrowseTools
+        from evipick_agent.tools.ebay_browse import (
+            EbayBrowseConfig,
+            EbayBrowseClient,
+            EbayBrowseTools,
+        )
         calls=[]
         def transport(method,url,headers,body,timeout):
             calls.append(url)
@@ -191,13 +208,13 @@ class SessionDeletionRegressionTests(unittest.IsolatedAsyncioTestCase):
     def test_followup_keeps_foreign_budget_currency(self):
         manager=ConversationManager(EviPickAgent(build_mock_registry()))
         session=manager.create_session()
-        from evipick_agent.conversation import ConversationTurn
+        from evipick_agent.core.conversation import ConversationTurn
         session.turns=[ConversationTurn(1,'headphones','ok','product_recommend','now')]
         session.category=session.keyword='headphones'
         session.currency='USD'
         session.budget_max_cents=10050
         effective=manager._with_context('再看看',session)
-        from evipick_agent.router import extract_currency, extract_budget
+        from evipick_agent.core.router import extract_currency, extract_budget
         self.assertEqual(extract_currency(effective),'USD')
         self.assertEqual(extract_budget(effective)[1],10050)
 

@@ -1,6 +1,6 @@
 import unittest
 
-from evipick_agent.persona_matching import (
+from evipick_agent.persona.matching import (
     COLD_START_QUESTIONS,
     UserProfile,
     apply_events,

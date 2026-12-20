@@ -15,12 +15,11 @@
 
 | 路径 | 是什么 |
 | --- | --- |
-| `evipick_agent/` | 后端核心代码（Python）：需求解析、工具规划、证据校验、角色推荐、HTTP 服务 |
+| `evipick_agent/` | 后端核心代码（Python）：`core/` 编排与证据、`llm/` 模型角色、`persona/` 博主推荐、`price/` 价格、`runtime/` 运行时、`entrypoints/` 入口、`tools/` 数据源 |
 | `frontend/` | 前端工作台（React + Vite + TypeScript），包含界面组件、公共图片 |
 | `migrations/mysql/` | MySQL 建表与迁移脚本 |
 | `tests/` | 后端自动化测试（unittest） |
 | `scripts/` | 评测、冒烟检查、指标报告等辅助脚本 |
-| `config/` | 运行时配置（如促销规则） |
 | `evaluations/` | 固定评测用例（JSON） |
 | `docs/` | 所有文档：需求、技术设计、业务流程、数据说明、截图、原型 |
 | `Agent.md` | 后端的「行为契约」提示词，运行时加载 |

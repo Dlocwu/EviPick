@@ -2,10 +2,10 @@ import asyncio
 import unittest
 from types import SimpleNamespace
 
-from evipick_agent.conversation import ConversationManager
-from evipick_agent.models import AgentResponse, Intent
-from evipick_agent.persona_flow import PersonaFlow, _natural_persona_answer
-from evipick_agent.persona_ranking import get_persona
+from evipick_agent.core.conversation import ConversationManager
+from evipick_agent.core.models import AgentResponse, Intent
+from evipick_agent.persona.flow import PersonaFlow, _natural_persona_answer
+from evipick_agent.persona.ranking import get_persona
 
 
 class FakeRouter:
@@ -280,7 +280,7 @@ class PersonaPersistenceTests(unittest.IsolatedAsyncioTestCase):
 
 class MultiTurnAdjustmentTests(unittest.IsolatedAsyncioTestCase):
     async def _start_phone_flow(self):
-        from evipick_agent.agent import EviPickAgent
+        from evipick_agent.core.agent import EviPickAgent
         from evipick_agent.tools import build_mock_registry
 
         flow = PersonaFlow(

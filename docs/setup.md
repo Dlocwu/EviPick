@@ -334,7 +334,7 @@ Sandbox 与 Production Keyset 不能混用。Sandbox 是测试环境，商品数
 不需要模型、eBay、MySQL、Qdrant 或 Docker：
 
 ```bash
-python3 -m evipick_agent.chat --mock --no-llm
+python3 -m evipick_agent.entrypoints.chat --mock --no-llm
 ```
 
 ### 8.2 eBay + LLM 多轮对话
@@ -342,7 +342,7 @@ python3 -m evipick_agent.chat --mock --no-llm
 完成第 6、7 节配置后：
 
 ```bash
-python3 -m evipick_agent.chat --source ebay --profile default
+python3 -m evipick_agent.entrypoints.chat --source ebay --profile default
 ```
 
 或者：
@@ -354,7 +354,7 @@ evipick-chat --source ebay --profile default
 ### 8.3 单次请求
 
 ```bash
-python3 -m evipick_agent.cli --source ebay --trace \
+python3 -m evipick_agent.entrypoints.cli --source ebay --trace \
   "帮我查一下 iPhone 15 Pro Max 在 eBay 上的刊登价"
 ```
 
@@ -416,7 +416,7 @@ EVIPICK_MYSQL_URL=mysql://evipick:change-evipick-password@127.0.0.1:3306/evipick
 推荐使用内置迁移器：
 
 ```bash
-python3 -m evipick_agent.storage_init
+python3 -m evipick_agent.entrypoints.storage_init
 ```
 
 它会按文件名顺序执行 `migrations/mysql/*.sql`，并使用 `schema_migrations` 记录已应用版本。当前主要表：
@@ -498,7 +498,7 @@ EVIPICK_EMBEDDING_DIMENSION=1536
 MySQL 和 Qdrant 都已启动时执行：
 
 ```bash
-python3 -m evipick_agent.storage_init
+python3 -m evipick_agent.entrypoints.storage_init
 ```
 
 检查 Collection：
@@ -658,13 +658,13 @@ EVIPICK_PRICE_HISTORY_DB=/absolute/path/to/price_history.sqlite3
 查看某个商品历史：
 
 ```bash
-python3 -m evipick_agent.history show SKU_ID --days 180
+python3 -m evipick_agent.entrypoints.history_cli show SKU_ID --days 180
 ```
 
 检查观察任务：
 
 ```bash
-python3 -m evipick_agent.monitor
+python3 -m evipick_agent.entrypoints.monitor_cli
 ```
 
 当前限制：
@@ -708,7 +708,7 @@ EVIPICK_SESSION_TTL_SECONDS=86400
 启动：
 
 ```bash
-python3 -m evipick_agent.server --source ebay --host 127.0.0.1 --port 8000
+python3 -m evipick_agent.entrypoints.server --source ebay --host 127.0.0.1 --port 8000
 ```
 
 请求：
@@ -777,13 +777,13 @@ Mock 商品源已包含明确标注的轻薄本示例；未知商品或预算内
 默认检查 eBay 和知乎：
 
 ```bash
-python3 -m evipick_agent.smoke --strict
+python3 -m evipick_agent.entrypoints.smoke --strict
 ```
 
 也可以显式指定来源：
 
 ```bash
-python3 -m evipick_agent.smoke \
+python3 -m evipick_agent.entrypoints.smoke \
   --sources ebay,zhihu \
   --keyword "iPhone 15" \
   --output smoke-report.json
@@ -792,7 +792,7 @@ python3 -m evipick_agent.smoke \
 ### 16.3 促销算法 Demo
 
 ```bash
-python3 -m evipick_agent.promo_demo
+python3 -m evipick_agent.entrypoints.promo_demo
 ```
 
 该 Demo 不注册到 Agent 主工具表，仅展示整数金额、优惠叠加和动态规划能力。
@@ -801,43 +801,75 @@ python3 -m evipick_agent.promo_demo
 
 ```text
 evipick_agent/
-  agent.py                 # 请求生命周期和高层编排
-  agent_loop.py            # 有界 Review / Replan / Execute 循环
-  conversation.py          # 多轮会话状态与上下文持久化
-  concurrency.py           # 跨线程、跨事件循环、可取消的锁等待
-  models.py                # Goal、Plan、Evidence 响应等核心模型
-  router.py                # 初始路由与规则降级
-  commerce.py              # 通用商品源协议
-  registry.py              # 工具注册和参数约束
-  planner.py               # 模板 Planner、计划校验、拓扑分层
-  executor.py              # DAG 执行、重试、引用解析和结果复用
-  relevance.py             # 电脑品类与配件过滤
-  evidence.py              # 证据存储
-  verifier.py              # 确定性最终校验
-  reporter.py              # 确定性回答降级
-  llm/
+  core/                    # Agent 核心链路
+    agent.py               # 请求生命周期和高层编排
+    agent_loop.py          # 有界 Review / Replan / Execute 循环
+    agent_contract.py      # 加载 Agent.md 并拼装系统提示词
+    commerce.py            # 通用商品源协议
+    conversation.py        # 多轮会话状态与上下文持久化
+    deterministic_verifier.py  # 确定性最终校验
+    evidence.py            # 证据存储
+    executor.py            # DAG 执行、重试、引用解析和结果复用
+    fallback_reporter.py   # 确定性回答降级
+    models.py              # Goal、Plan、Evidence 响应等核心模型
+    prompts.py             # 各 LLM 角色的提示词定义
+    registry.py            # 工具注册和参数约束
+    relevance.py           # 商品相关性过滤
+    template_planner.py    # 模板 Planner、计划校验、拓扑分层
+    router.py              # 初始路由与规则降级
+    product_cache.py       # 商品详情与评分的本地缓存
+    promo_solver.py        # 凑单满减求解（独立演示）
+  llm/                     # 大模型角色
+    provider_config.py     # Provider 默认配置与读取
+    transport.py           # Provider HTTP 传输
+    schemas.py             # LLM 消息/响应模型
+    providers.py           # 多模型 Provider 实现
     goal_enricher.py       # 意图、约束和需求充分性
     planner.py             # LLM 动态计划
-    reviewer.py            # 结果复核和重规划决策
+    decision_reviewer.py   # 结果复核和重规划决策
     answer_reporter.py     # 基于 Evidence 的回答生成
     response_verifier.py   # LLM 最终回复校验
     memory_extractor.py    # 长期偏好抽取
-    providers.py           # 多模型 Provider
-  tools/
+    conversation_responder.py  # 普通对话回复
+    persona_scorer.py      # 候选商品三维打分
+    zhihu_analyzer.py      # 知乎口碑分析
+  persona/                 # 博主角色化推荐
+    flow.py                # 角色化对话主流程
+    matching.py            # 角色与用户偏好匹配
+    ranking.py             # 六维打分与角色权重排序
+    metrics.py             # 角色推荐指标
+  price/                   # 价格历史与监控
+    history.py             # SQLite 价格历史
+    monitor.py             # 降价观察任务
+    scope.py               # 价格口径（币种/市场/来源）处理
+  runtime/                 # 运行时基础设施
+    dotenv_loader.py       # .env 加载
+    identity.py            # CLI 本地身份
+    locks.py               # 跨线程/事件循环锁等待
+    chat_jobs.py           # 后台任务持久化
+    memory.py              # 长期记忆存取
+    logging_setup.py       # 日志配置
+    progress.py            # 任务进度回调
+    user_context.py        # 当前用户与写保护上下文
+  entrypoints/             # 可执行入口
+    cli.py                 # 单次请求 CLI（evipick）
+    chat.py                # 多轮 CLI（evipick-chat）
+    server.py              # HTTP API（evipick-server）
+    monitor_cli.py         # 价格检查 CLI（evipick-monitor）
+    history_cli.py         # 价格历史 CLI（evipick-history）
+    smoke.py               # 外部依赖冒烟检查（evipick-smoke）
+    storage_init.py        # 初始化 MySQL / Qdrant
+    promo_demo.py          # 满减算法演示
+  tools/                   # 外部数据适配器
     ebay_browse.py         # eBay Browse API Adapter
     zhihu.py               # 知乎公开问答客户端与型号抽取
     mock_commerce.py       # 本地 Mock 商品 Adapter
   storage/mysql.py         # MySQL Repository 与迁移器
   vector/qdrant.py         # Qdrant 向量索引接口
-  price_history.py         # SQLite 价格历史
-  price_monitor.py         # 降价观察任务
-  server.py                # HTTP API
-  smoke.py                 # 真实依赖冒烟检查
 migrations/mysql/          # MySQL 版本化迁移
 tests/                     # 后端自动化测试
 frontend/                  # 前端 React 工作台
 scripts/                   # 评测与辅助脚本
-config/                    # 运行时配置
 evaluations/               # 固定评测用例
 docs/                      # 产品与技术文档（含截图和原型）
 Agent.md                   # Agent 行为契约（运行时加载）

@@ -8,11 +8,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from evipick_agent.agent import EviPickAgent
-from evipick_agent.conversation import ConversationManager
-from evipick_agent.persona_flow import PersonaFlow
-from evipick_agent.price_history import PriceHistoryStore
-from evipick_agent.server import create_server
+from evipick_agent.core.agent import EviPickAgent
+from evipick_agent.core.conversation import ConversationManager
+from evipick_agent.persona.flow import PersonaFlow
+from evipick_agent.price.history import PriceHistoryStore
+from evipick_agent.entrypoints.server import create_server
 from evipick_agent.tools import build_mock_registry
 
 

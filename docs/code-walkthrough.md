@@ -44,26 +44,26 @@ flowchart TD
 
 | 顺序 | 文件 | 主要职责 |
 | --- | --- | --- |
-| 1 | `evipick_agent/models.py` | Goal、Plan、PlanStep、ExecutionResult 等核心数据结构 |
-| 2 | `evipick_agent/conversation.py` | 多轮会话、短期上下文和状态机 |
-| 3 | `evipick_agent/agent.py` | 整条请求链路的总编排器 |
-| 4 | `evipick_agent/router.py` | 规则降级路由、金额和平台等确定性抽取 |
+| 1 | `evipick_agent/core/models.py` | Goal、Plan、PlanStep、ExecutionResult 等核心数据结构 |
+| 2 | `evipick_agent/core/conversation.py` | 多轮会话、短期上下文和状态机 |
+| 3 | `evipick_agent/core/agent.py` | 整条请求链路的总编排器 |
+| 4 | `evipick_agent/core/router.py` | 规则降级路由、金额和平台等确定性抽取 |
 | 5 | `evipick_agent/llm/goal_enricher.py` | LLM 意图解析、搜索词归一化和需求充分性判断 |
 | 6 | `evipick_agent/llm/planner.py` | LLM 动态生成工具 DAG |
-| 7 | `evipick_agent/planner.py` | 模板计划与计划安全校验 |
-| 8 | `evipick_agent/executor.py` | DAG 分层并发、引用解析、重试和结果复用 |
-| 9 | `evipick_agent/agent_loop.py` | 复核、重规划、停止条件和预算控制 |
-| 10 | `evipick_agent/commerce.py` | 平台无关的商品源协议 |
-| 11 | `evipick_agent/evidence.py` | 证据汇总与 LLM 安全视图 |
-| 12 | `evipick_agent/reporter.py` 与 `evipick_agent/llm/answer_reporter.py` | 确定性回答和 LLM 回答 |
-| 13 | `evipick_agent/verifier.py` 与 `evipick_agent/llm/response_verifier.py` | 最终回复校验 |
-| 14 | `evipick_agent/memory.py`、`evipick_agent/llm/memory_extractor.py` | 长期购物偏好记忆 |
+| 7 | `evipick_agent/core/template_planner.py` | 模板计划与计划安全校验 |
+| 8 | `evipick_agent/core/executor.py` | DAG 分层并发、引用解析、重试和结果复用 |
+| 9 | `evipick_agent/core/agent_loop.py` | 复核、重规划、停止条件和预算控制 |
+| 10 | `evipick_agent/core/commerce.py` | 平台无关的商品源协议 |
+| 11 | `evipick_agent/core/evidence.py` | 证据汇总与 LLM 安全视图 |
+| 12 | `evipick_agent/core/fallback_reporter.py` 与 `evipick_agent/llm/answer_reporter.py` | 确定性回答和 LLM 回答 |
+| 13 | `evipick_agent/core/deterministic_verifier.py` 与 `evipick_agent/llm/response_verifier.py` | 最终回复校验 |
+| 14 | `evipick_agent/runtime/memory.py`、`evipick_agent/llm/memory_extractor.py` | 长期购物偏好记忆 |
 
 ---
 
 ## 3. 核心数据结构
 
-核心数据结构位于 `evipick_agent/models.py`。
+核心数据结构位于 `evipick_agent/core/models.py`。
 
 ### 3.1 Goal：用户需求的结构化表达
 
@@ -142,7 +142,7 @@ Ref(step_id="search", path="items.*.sku_id")
 
 ## 4. 会话层：ConversationManager
 
-核心文件：`evipick_agent/conversation.py`。
+核心文件：`evipick_agent/core/conversation.py`。
 
 ### 4.1 ConversationSession 保存什么
 
@@ -220,7 +220,7 @@ awaiting_planner_clarification
 
 ## 5. EviPickAgent.run：核心总编排器
 
-核心文件：`evipick_agent/agent.py`。
+核心文件：`evipick_agent/core/agent.py`。
 
 `EviPickAgent.run()` 很长，因为它不是一个单纯的“调用 LLM”函数，而是在同一处协调语义、策略、工具、证据和回答。可以把它拆成以下阶段理解。
 
@@ -357,7 +357,7 @@ LLMResponseVerifier 或 Verifier
 
 ## 6. Router：规则不是大脑，而是安全降级
 
-核心文件：`evipick_agent/router.py`。
+核心文件：`evipick_agent/core/router.py`。
 
 ### 6.1 FallbackIntentRouter
 
@@ -478,7 +478,7 @@ LLM 先生成 JSON 字符串，程序再通过 `_decode_plan()` 解析，并把 
 
 ## 9. PlanExecutor：真正执行工具 DAG
 
-核心文件：`evipick_agent/executor.py`。
+核心文件：`evipick_agent/core/executor.py`。
 
 ### 9.1 拓扑分层和并发
 
@@ -520,7 +520,7 @@ run_id + step_id + 排序后的参数 JSON
 
 ## 10. Agent Loop：有边界的 while 循环
 
-核心文件：`evipick_agent/agent_loop.py`。
+核心文件：`evipick_agent/core/agent_loop.py`。
 
 Agent Loop 的核心不是“无限自主运行”，而是有预算的复核循环：
 
@@ -573,7 +573,7 @@ EBAY_AUTH_FAILED
 
 ## 11. 通用商品源协议
 
-核心文件：`evipick_agent/commerce.py`。
+核心文件：`evipick_agent/core/commerce.py`。
 
 ### 11.1 统一工具名
 
@@ -633,7 +633,7 @@ mock → build_mock_registry() → data_source=mock_ebay
 
 ## 12. Registry 与工具安全边界
 
-核心文件：`evipick_agent/registry.py`。
+核心文件：`evipick_agent/core/registry.py`。
 
 每个 `ToolSpec` 声明：
 
@@ -650,7 +650,7 @@ Planner 只能看到 Route 允许且 Registry 真实存在的工具。即使模�
 
 ## 13. EvidenceStore：回答只能建立在证据上
 
-核心文件：`evipick_agent/evidence.py`。
+核心文件：`evipick_agent/core/evidence.py`。
 
 执行器每成功执行一步都会调用：
 
@@ -906,7 +906,7 @@ python3 -m pytest -q
 
 ## 21. 运行时是怎样装配出来的
 
-理解完单次请求前，还要先理解 `EviPickAgent` 是如何被构建的。核心工厂位于 `evipick_agent/agent.py` 底部。
+理解完单次请求前，还要先理解 `EviPickAgent` 是如何被构建的。核心工厂位于 `evipick_agent/core/agent.py` 底部。
 
 ### 21.1 三种构建入口
 
@@ -1921,7 +1921,7 @@ Planner 不允许“按名字猜一个函数”。只有 Registry 返回真实 `
 
 ## 37. HTTP 服务怎样连接核心链路
 
-核心文件：`evipick_agent/server.py`。
+核心文件：`evipick_agent/entrypoints/server.py`。
 
 ### 37.1 服务对象关系
 

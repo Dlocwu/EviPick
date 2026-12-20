@@ -2,10 +2,15 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import (
+    Any,
+    Dict,
+    List,
+    Optional,
+)
 
-from ..prompts import MEMORY_EXTRACTOR_PROMPT
-from .models import LLMMessage
+from ..core.prompts import MEMORY_EXTRACTOR_PROMPT
+from .schemas import LLMMessage
 from .providers import BaseLLMProvider
 
 
