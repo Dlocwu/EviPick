@@ -670,7 +670,7 @@ CLI Profile 示例：
 
 ```bash
 evipick-chat --source ebay --profile default
-evipick-chat --source ebay --profile interview-demo
+evipick-chat --source ebay --profile evipick-demo
 ```
 
 也可以在 `.env` 设置身份相关选项：
