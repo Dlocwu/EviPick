@@ -17,6 +17,7 @@
 | --- | --- |
 | `evipick_agent/` | 后端核心代码（Python）：`core/` 编排与证据、`llm/` 模型角色、`persona/` 博主推荐、`price/` 价格、`runtime/` 运行时、`entrypoints/` 入口、`tools/` 数据源 |
 | `frontend/` | 前端工作台（React + Vite + TypeScript），包含界面组件、公共图片 |
+| `online/` | 线上站点实际运行的 Node.js 20 适配器源码 |
 | `migrations/mysql/` | MySQL 建表与迁移脚本 |
 | `tests/` | 后端自动化测试（unittest） |
 | `scripts/` | 评测、冒烟检查、指标报告等辅助脚本 |

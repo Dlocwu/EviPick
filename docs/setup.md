@@ -869,6 +869,7 @@ evipick_agent/
 migrations/mysql/          # MySQL 版本化迁移
 tests/                     # 后端自动化测试
 frontend/                  # 前端 React 工作台
+online/                    # 线上 Node.js 20 适配器源码
 scripts/                   # 评测与辅助脚本
 evaluations/               # 固定评测用例
 docs/                      # 产品与技术文档（含截图和原型）

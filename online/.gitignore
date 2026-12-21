@@ -1,0 +1,6 @@
+.env
+.env.*
+dist/
+node_modules/
+package.zip
+execution_config.json

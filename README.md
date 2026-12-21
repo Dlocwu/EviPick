@@ -46,7 +46,7 @@
 
 - **前端**：React 19、Vite 8、TypeScript、Vitest
 - **Agent 后端**：Python 3.12、`evipick_agent`（角色流程、证据存储、工具规划、回答校验）
-- **线上适配**：Node.js 20 适配器（同源 API、eBay Browse API、DeepSeek 多轮回复、前端构建产物）
+- **线上适配**：Node.js 20 适配器（同源 API、eBay Browse API、DeepSeek 多轮回复、前端构建产物），源码见 [online](online/README.md)
 - **演示数据**：Mock 商品源（8 品类 30 款商品）、B 站真实博主头像、本地商品主图
 
 ## 目录与文档导航
@@ -57,6 +57,7 @@
 | --- | --- | --- |
 | `evipick_agent/` | 后端：`core/` 编排与证据、`llm/` 模型角色、`persona/` 博主推荐、`price/` 价格、`runtime/` 运行时、`entrypoints/` 入口、`tools/` 数据源 | 开发 |
 | `frontend/` | 前端：网页工作台界面（React + Vite + TypeScript） | 开发 |
+| `online/` | 线上 Node.js 20 适配器：线上站点实际运行的 API、eBay 搜索与回复代码 | 开发/部署 |
 | `migrations/` | 数据库建表脚本（MySQL） | 开发 |
 | `tests/` | 自动化测试 | 开发 |
 | `scripts/` | 评测、冒烟检查等辅助脚本 | 开发 |
